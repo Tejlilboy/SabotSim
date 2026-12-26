@@ -4,13 +4,13 @@ extends Node3D
 
 ## Add a line and the zone appears on the map, in fast travel and in the reset list.
 const ZONES := [
-	{"title": "Firing range", "short": "Range", "script": preload("res://scripts/zones/range_zone.gd"), "at": Vector3(0, 0, 0), "area": Rect2(-21, -230, 45, 240)},
-	{"title": "Knockdown yard", "short": "Yard", "script": preload("res://scripts/zones/knockdown_zone.gd"), "at": Vector3(-58, 0, 0), "area": Rect2(-30, -30, 60, 40)},
-	{"title": "Obstacle course", "short": "Course", "script": preload("res://scripts/zones/course_zone.gd"), "at": Vector3(42, 0, 0), "area": Rect2(-6, -56, 28, 68), "mark": 7.5},
-	{"title": "Workshop", "short": "Workshop", "script": preload("res://scripts/zones/workshop_zone.gd"), "at": Vector3(0, 0, 34), "area": Rect2(-17, -16, 34, 26)},
-	{"title": "Terrain field", "short": "Terrain", "script": preload("res://scripts/zones/terrain_zone.gd"), "at": Vector3(-50, 0, 72), "area": Rect2(-27, -53, 54, 62)},
-	{"title": "Mini city", "short": "City", "script": preload("res://scripts/zones/city_zone.gd"), "at": Vector3(50, 0, 72), "area": Rect2(-25, -48, 50, 57)},
-	{"title": "Machine park", "short": "Machines", "script": preload("res://scripts/zones/park_zone.gd"), "at": Vector3(0, 0, 88), "area": Rect2(-22, -40, 44, 49)},
+	{"title": "Firing range", "about": "Bullseyes, steel plates, moving and pop-up targets, and a lane out to 20 m.", "short": "Range", "script": preload("res://scripts/zones/range_zone.gd"), "at": Vector3(0, 0, 0), "area": Rect2(-21, -230, 45, 240)},
+	{"title": "Knockdown yard", "about": "Stacks of everything. Knock them down, press A to rebuild.", "short": "Yard", "script": preload("res://scripts/zones/knockdown_zone.gd"), "at": Vector3(-58, 0, 0), "area": Rect2(-30, -30, 60, 40)},
+	{"title": "Obstacle course", "about": "Ramps, stairs, rubble, a tunnel and a seesaw, against the clock.", "short": "Course", "script": preload("res://scripts/zones/course_zone.gd"), "at": Vector3(42, 0, 0), "area": Rect2(-6, -56, 28, 68), "mark": 7.5},
+	{"title": "Workshop", "about": "Gripper arm benches: sorting, stacking and a crane.", "short": "Workshop", "script": preload("res://scripts/zones/workshop_zone.gd"), "at": Vector3(0, 0, 34), "area": Rect2(-17, -16, 34, 26)},
+	{"title": "Terrain field", "about": "Hills, craters, mud and gravel, a flag run and curling on ice.", "short": "Terrain", "script": preload("res://scripts/zones/terrain_zone.gd"), "at": Vector3(-50, 0, 72), "area": Rect2(-27, -53, 54, 62)},
+	{"title": "Mini city", "about": "Ruined streets, cars, red barrels, and 11 hidden targets.", "short": "City", "script": preload("res://scripts/zones/city_zone.gd"), "at": Vector3(50, 0, 72), "area": Rect2(-25, -48, 50, 57)},
+	{"title": "Machine park", "about": "Hit a red plate and something happens.", "short": "Machines", "script": preload("res://scripts/zones/park_zone.gd"), "at": Vector3(0, 0, 88), "area": Rect2(-22, -40, 44, 49)},
 ]
 ## True small-scale gravity looks sped up on a robot this big on screen. Tejwant picked Floaty. Falls take 1/sqrt(share) as long.
 ## The first three are on the D-pad, the rest in the physics panel. The last one is his own, set with a slider.
@@ -29,6 +29,7 @@ const CONTROLS := [
 var player := SabotPlayer.new()
 var hud := SabotHud.new()
 var menu := GameMenu.new()
+var hud_editor := HudEditor.new()
 var zones := []
 var zone: Zone
 var pull := 0
@@ -52,7 +53,7 @@ func _ready() -> void:
 		hud.places.append({"name": z.short, "at": z.at + Vector3(z.get("mark", 0.0), 0, 0)})
 	zone = zones[0]
 	add_child(player); add_child(hud); hud.setup(player)
-	add_child(menu); menu.setup(self)
+	add_child(menu); menu.setup(self); add_child(hud_editor); hud_editor.setup(hud, menu)
 	_gel_normal = player.gun.t.gel.duplicate(); apply_settings(); travel(0)
 	add_child(builder); builder.setup(self)
 	if DisplayServer.get_name() != "headless": Input.mouse_mode = Input.MOUSE_MODE_CAPTURED

@@ -3,7 +3,7 @@ extends RefCounted
 ## Choices kept between sessions (sound has its own file). A new setting is one line here plus a row in the menu.
 
 const DEFAULTS := {"style": "grey", "skin": "camo", "arc": true, "fullscreen": false, "vsync": true, "limit": 120, "smooth": 2, "fps": false,
-	"tool": "cannon", "feel": "real", "pull": 0, "own_pull": 0.5, "rumble": true, "invert": false, "aim_speed": 0.5}
+	"tool": "cannon", "feel": "real", "pull": 0, "own_pull": 0.5, "hud": "standard", "rumble": true, "invert": false, "aim_speed": 0.5}
 static var file := "user://settings.json"
 static var keep := true      # tests turn this off
 static var _v := {}

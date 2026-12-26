@@ -19,6 +19,7 @@ gate; job gun tests/test_gun.gd &
 gate; job rig tests/test_rig.gd &
 for i in 0 1 2 3; do gate; job "arm_$i" tests/test_arm.gd -- $i & done
 for i in 0 1 2; do gate; job "menu_$i" tests/test_menu.gd -- $i & done
+for i in 0 1 2; do gate; job "hud_$i" tests/test_hud.gd -- $i & done
 wait
 bad=0
 for x in "$D"/*.log; do

@@ -3,6 +3,13 @@ extends CanvasLayer
 ## The approved layout: mode panel, Sense view, twist or feet dial, compass, landing marker.
 ## Each part draws itself inside its own rectangle, so parts can be moved and resized later.
 
+## The HUD styles. "colors" replaces the ones of the world style. Where the parts sit is in HudLayout.
+const STYLES := {
+	"standard": {"name": "Standard"},
+	"minimal": {"name": "Minimal"},
+	"military": {"name": "Military", "colors": {"ink": Color(0.90, 0.89, 0.76), "paper": Color(0.185, 0.215, 0.135, 0.94), "red": Color(0.84, 0.26, 0.15), "amber": Color(0.95, 0.66, 0.18)}},
+	"engineer": {"name": "Engineer"},
+}
 ## Colors for light and dark panels. The world style picks one.
 const THEMES := {
 	"light": {"ink": Color(0.09, 0.10, 0.12), "paper": Color(0.90, 0.90, 0.88, 0.92), "red": Color(0.72, 0.07, 0.10), "amber": Color(0.80, 0.42, 0.02)},
@@ -16,8 +23,11 @@ static var AMBER := Color(0.96, 0.62, 0.16)
 static var PAPER := Color(0.125, 0.13, 0.145, 0.90)
 static var SOFT := Color(0.95, 0.95, 0.94, 0.22)
 
+static var look := "standard"      ## HUD style
+static var _theme := "dark"
 static func theme(id: String) -> void:
-	var t: Dictionary = THEMES[id]; INK = t.ink; PAPER = t.paper; RED = t.red; AMBER = t.amber; SOFT = Color(t.ink, 0.22)
+	_theme = id; var t: Dictionary = STYLES[look].get("colors", THEMES[id]); INK = t.ink; PAPER = t.paper; RED = t.red; AMBER = t.amber; SOFT = Color(t.ink, 0.22)
+static func use(id: String) -> void: look = id if STYLES.has(id) else "standard"; theme(_theme)
 
 var p: SabotPlayer
 var font: Font = load("res://fonts/ChakraPetch.ttf")
@@ -31,77 +41,127 @@ var _top_cam := Camera3D.new()
 
 class Part extends Control:
 	var hud: SabotHud
+	var id := ""
+	var base := Vector2.ZERO        # size it is drawn at, before scaling
 	var paint: Callable
 	func _draw() -> void: paint.call(self)
 
 func setup(player: SabotPlayer) -> void:
-	p = player
+	p = player; use(Settings.value("hud"))
 	_setup_top_view()
-	_part(_marker_main, Control.PRESET_FULL_RECT)
-	_inset = _part(_draw_inset, Control.PRESET_CENTER_BOTTOM)
-	_panel = _part(_draw_mode, Control.PRESET_BOTTOM_LEFT)
-	_dial = _part(_draw_dial, Control.PRESET_BOTTOM_RIGHT)
-	_part(_draw_lines, Control.PRESET_FULL_RECT)
-	_compass = _part(_draw_compass, Control.PRESET_CENTER_TOP)
-	note.position = Vector2(28, 20)
-	var s := LabelSettings.new(); s.font = font; s.font_size = 18; s.font_color = Color(0.97, 0.97, 0.96); s.outline_size = 5; s.outline_color = Color(0.1, 0.1, 0.12, 0.7); note.label_settings = s
-	add_child(note)
+	_part("", _marker_main); _part("", _draw_fps); note.label_settings = LabelSettings.new(); note.hide(); add_child(note)     # only holds the text
+	process_mode = Node.PROCESS_MODE_ALWAYS      # changes in the menu show at once behind it
+	for q: Array in [["sense", _draw_inset], ["mode", _draw_mode], ["dial", _draw_dial], ["servo", _draw_servo], ["info", _draw_info], ["status", _draw_status], ["prompt", _draw_prompt], ["compass", _draw_compass]]: parts[q[0]] = _part(q[0], q[1])
 
-var _inset: Part
-var _panel: Part
-var _dial: Part
-var _compass: Part
+var parts := {}                ## id -> Part
+var editing := false           ## the layout editor is open: hidden parts show too, and sizes do not follow the mode
+var holding := false           ## a part is being dragged: do not resize pictures yet
 var _inset_w := 0.25
 
-func _part(f: Callable, preset: int) -> Part:
-	var c := Part.new(); c.hud = self; c.paint = f; c.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	add_child(c); c.set_anchors_and_offsets_preset(preset); _parts.append(c); return c
+func _part(id: String, f: Callable) -> Part:
+	var c := Part.new(); c.hud = self; c.id = id; c.paint = f; c.mouse_filter = Control.MOUSE_FILTER_IGNORE; add_child(c); _parts.append(c)
+	if not id: c.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	return c
+
+func shown(id: String) -> bool: return HudLayout.of(look, id).on
+
+## Size a part is drawn at before scaling.
+func _base(id: String) -> Vector2:
+	match id:
+		"mode": return Vector2(190, 92) if look == "minimal" else Vector2(372 if p.mode == SabotPlayer.Mode.ARM else 292, 166)
+		"dial": return Vector2(280, 294)
+		"servo": return Vector2(280, 262)
+		"compass": return Vector2(620, 64)
+		"info": return Vector2(maxf(_wide(note.text.get_slice("\n", 0), 18), 60), 26)
+		"status": return Vector2(_wide(status if status else "Zone line", 20) + 36, 34)
+		"prompt": return Vector2(_wide(prompt if prompt else "What A does here", 20) + 74, 38)
+	return Vector2.ZERO
 
 func _process(dt: float) -> void:
-	var s := get_viewport().get_visible_rect().size
-	_inset_w = lerpf(_inset_w, 0.25 if p.mode == SabotPlayer.Mode.WALK else 0.30, 1.0 - exp(-dt * 8.0))
-	var w := s.x * _inset_w; var h := w * 9.0 / 16.0
-	_inset.position = Vector2((s.x - w) / 2, s.y - h - 24); _inset.size = Vector2(w, h)
-	_panel.position = Vector2(28, s.y - 24 - 166); _panel.size = Vector2(372 if p.mode == SabotPlayer.Mode.ARM else 292, 166)
-	_dial.position = Vector2(s.x - 28 - 280, s.y - 24 - 294); _dial.size = Vector2(280, 294)
-	var dial := Vector2i((Vector2(264, 236) * get_viewport().get_screen_transform().get_scale()).round())
-	if _top.size != dial: _top.size = dial
+	var s := get_viewport().get_visible_rect().size; var walk := p.mode == SabotPlayer.Mode.WALK or editing
+	var sense := HudLayout.of(look, "sense"); var end := float(sense.size) * (1.0 if walk else 1.2); end = minf(end, HudLayout.SENSE_LARGE)
+	_inset_w = end if editing else lerpf(_inset_w, end, 1.0 - exp(-dt * 8.0))
+	for id: String in parts:
+		var c: Part = parts[id]; var l := HudLayout.of(look, id)
+		c.visible = l.on or editing; c.modulate.a = 1.0 if l.on else 0.35
+		if id == "sense": c.size = Vector2(1, 9.0 / 16.0) * s.x * _inset_w; c.base = c.size; c.scale = Vector2.ONE
+		else: c.base = _base(id); c.size = c.base; c.scale = Vector2.ONE * minf(l.size, minf(s.x / c.base.x, s.y / c.base.y))
+		c.position = Vector2(l.x, l.y) * (s - c.size * c.scale)
+	# until he moves it himself, the A button line stays just above the Sense view
+	var a: Part = parts.prompt; var v: Part = parts.sense
+	if v.visible and not HudLayout.changed(look, "prompt") and not HudLayout.changed(look, "sense"): a.position.y = v.position.y - 50
+	p.inset_view.render_target_update_mode = SubViewport.UPDATE_ALWAYS if visible and v.visible else SubViewport.UPDATE_DISABLED
+	var pixels := get_viewport().get_screen_transform().get_scale(); var dial: Part = parts.dial
+	if not holding:
+		var top := Vector2i((Vector2(264, 236) * dial.scale * pixels).round())
+		if _top.size != top: _top.size = top
+		# render the inset at the size it is really shown, so it stays sharp
+		# only for the size it ends at: a new size means new picture memory, so never on every frame of the growing
+		var real := Vector2i((Vector2(end, end * 9.0 / 16.0) * s.x * pixels).round()); real -= Vector2i(real.x % 8, 0)
+		if (p.inset_view.size - real).length() > 6: p.inset_view.size = real
+	_top.render_target_update_mode = SubViewport.UPDATE_ALWAYS if visible and dial.visible else SubViewport.UPDATE_DISABLED
 	_aim_top_view()
-	_compass.position = Vector2(s.x / 2 - 310, 10); _compass.size = Vector2(620, 64)
-	# render the inset at the size it is really shown, so it stays sharp
-	# only for the size it ends at: a new size means new picture memory, so never on every frame of the growing
-	var end := s.x * (0.25 if p.mode == SabotPlayer.Mode.WALK else 0.30)
-	var real := Vector2i((Vector2(end, end * 9.0 / 16.0) * get_viewport().get_screen_transform().get_scale()).round())
-	real -= Vector2i(real.x % 8, 0)
-	if (p.inset_view.size - real).length() > 6: p.inset_view.size = real
 	for c: Part in _parts: c.queue_redraw()
 
+## Military labels are capitals. Anything with a number keeps its units readable.
+static var _digit := RegEx.create_from_string("[0-9]")
+func _say(t: String) -> String: return t.to_upper() if look == "military" and not _digit.search(t) else t
+func _wide(t: String, size: int) -> float: return font.get_string_size(_say(t), HORIZONTAL_ALIGNMENT_LEFT, -1, size).x
+
 func _text(c: Control, at: Vector2, t: String, size: int, color := INK, align := HORIZONTAL_ALIGNMENT_LEFT, width := -1.0) -> void:
-	c.draw_string(font, at, t, align, width, size, color)
+	c.draw_string(font, at, _say(t), align, width, size, color, 3, 0, 0, _sharp(c))
+
+## Letters are made at the size they end up on screen, so an enlarged part stays sharp.
+func _sharp(c: Control) -> float: return 0.0 if c.scale.x == 1.0 else c.scale.x * get_viewport().get_screen_transform().get_scale().x
+
+## Big label. The military one has the gaps of a stencil.
+func _head(c: Control, at: Vector2, t: String, size: int, color: Color) -> void:
+	_text(c, at, t, size, color)
+	if look == "military": c.draw_rect(Rect2(at.x, at.y - size * 0.40, _wide(t, size), size * 0.075), Color(PAPER, 1.0))
+
+func _bright(c: Control, at: Vector2, t: String, size: int, align := HORIZONTAL_ALIGNMENT_LEFT, width := -1.0) -> void:
+	c.draw_string_outline(font, at, _say(t), align, width, size, 5, Color(0.08, 0.09, 0.11, 0.8), 3, 0, 0, _sharp(c)); _text(c, at, t, size, Color(0.97, 0.97, 0.96), align, width)
 
 func _card(c: Control, line: Color) -> void:
-	c.draw_rect(Rect2(Vector2.ZERO, c.size), PAPER)
-	c.draw_rect(Rect2(0, 0, c.size.x, 3), line)
+	var s := c.size
+	match look:
+		"military":
+			var k := 14.0; var o := PackedVector2Array([Vector2(k, 0), Vector2(s.x, 0), Vector2(s.x, s.y - k), Vector2(s.x - k, s.y), Vector2(0, s.y), Vector2(0, k)])
+			c.draw_colored_polygon(o, PAPER); o.append(o[0]); c.draw_polyline(o, Color(INK, 0.45), 2.0, true); c.draw_rect(Rect2(k + 4, 0, 54, 4), line)
+			for q: Vector2 in [Vector2(s.x - 9, 9), Vector2(9, s.y - 9)]: c.draw_circle(q, 2.4, Color(INK, 0.45), true, -1.0, true)
+		"engineer":
+			c.draw_rect(Rect2(Vector2.ZERO, s), PAPER); c.draw_rect(Rect2(Vector2.ZERO, s), Color(INK, 0.30), false, 1.0); c.draw_rect(Rect2(0, 0, 3, s.y), line)
+			for i in int(s.y / 12): c.draw_line(Vector2(s.x - (7 if i % 5 == 0 else 4), i * 12.0), Vector2(s.x, i * 12.0), Color(INK, 0.30), 1.0)
+		_: c.draw_rect(Rect2(Vector2.ZERO, s), PAPER); c.draw_rect(Rect2(0, 0, s.x, 3), line)
 
 func _key(c: Control, at: Vector2, t: String, filled: bool) -> float:
-	var w := font.get_string_size(t, HORIZONTAL_ALIGNMENT_LEFT, -1, 18).x + 24.0
+	var w := _wide(t, 18) + 24.0
 	var b := StyleBoxFlat.new(); b.set_corner_radius_all(7); b.bg_color = RED if filled else Color(1, 1, 1, 0); b.set_border_width_all(0 if filled else 2); b.border_color = INK
 	c.draw_style_box(b, Rect2(at, Vector2(w, 34)))
 	_text(c, at + Vector2(0, 23), t, 18, Color.WHITE if filled else INK, HORIZONTAL_ALIGNMENT_CENTER, w)
 	return at.x + w + 10.0
 
+## Minimal: only what is left to shoot with.
+func _draw_small(c: Control) -> void:
+	var arm := p.mode == SabotPlayer.Mode.ARM; var gun := p.gun; var ready := gun.ready_to_fire()
+	c.draw_rect(Rect2(Vector2.ZERO, c.size), Color(PAPER, 0.62)); c.draw_rect(Rect2(0, 0, 4, c.size.y), RED if p.mode != SabotPlayer.Mode.WALK else SOFT)
+	var big := "%.1f" % (ArmIK.gap(p.arm.claw) * 10.0) if arm else "%d" % gun.shots
+	_text(c, Vector2(20, 54), big, 48); _text(c, Vector2(90, 54), "cm" if arm else ("reloading" if gun.reloading > 0 else ("heavy" if gun.heavy else "shots")), 18, Color(INK, 0.75), HORIZONTAL_ALIGNMENT_RIGHT, c.size.x - 106)
+	c.draw_rect(Rect2(20, 72, c.size.x - 36, 6), SOFT); c.draw_rect(Rect2(20, 72, (c.size.x - 36) * (p.arm.claw / SabotArm.CLAW_OPEN if arm else gun.wheels), 6), RED if ready or arm else Color(INK, 0.6))
+
 func _draw_mode(c: Control) -> void:
+	if look == "minimal": _draw_small(c); return
 	if p.mode == SabotPlayer.Mode.ARM or p.sit > 0.0: _draw_arm(c); return
 	var fire := p.mode == SabotPlayer.Mode.FIRE
 	_card(c, RED if fire else INK)
-	_text(c, Vector2(20, 48), "Fire" if fire else "Walk", 36, RED if fire else INK)
+	_head(c, Vector2(20, 48), "Fire" if fire else "Walk", 36, RED if fire else INK)
 	_text(c, Vector2(120, 48), "Gripper arm" if p.arm_fitted else ("Heavy  " if p.gun.heavy else "") + ("Reloading" if p.gun.reloading > 0 else "%d shots" % p.gun.shots), 19, INK, HORIZONTAL_ALIGNMENT_RIGHT, c.size.x - 140)
 	var v := p.gun.wheels if fire else p.gait.vel.length() / p.gait.top_speed()
 	_text(c, Vector2(20, 86), "Wheels" if fire else "Speed", 18)
-	var right := "%d%%" % roundi(v * 100)
+	var right := "%.1f cm/s" % (p.gait.vel.length() * 10.0) if look == "engineer" else "%d%%" % roundi(v * 100)
 	if fire: right = "Ready" if p.gun.ready_to_fire() else ("Spinning" if p.spin else "Off")
 	_text(c, Vector2(200, 86), right, 18, INK, HORIZONTAL_ALIGNMENT_RIGHT, c.size.x - 220)
-	c.draw_rect(Rect2(88, 76, 112, 8), SOFT); c.draw_rect(Rect2(88, 76, 112 * clampf(v, 0, 1), 8), RED if fire else INK)
+	c.draw_rect(Rect2(100, 76, 86, 8), SOFT); c.draw_rect(Rect2(100, 76, 86 * clampf(v, 0, 1), 8), RED if fire else INK)
 	var x := 20.0
 	if fire:
 		x = _key(c, Vector2(x, 110), "RT", true); _text(c, Vector2(x, 133), "Fire", 18); x += 48
@@ -109,15 +169,15 @@ func _draw_mode(c: Control) -> void:
 
 func _draw_arm(c: Control) -> void:
 	_card(c, RED); var a := p.arm
-	_text(c, Vector2(20, 48), "Arm", 36, RED)
+	_head(c, Vector2(20, 48), "Arm", 36, RED)
 	var doing := "Folding" if p.mode != SabotPlayer.Mode.ARM else ("Sitting down" if p.sit < 1.0 and not a.ready_to_work else ("Unfolding" if not a.ready_to_work else ""))
 	if not doing: doing = "Blocked" if a.blocked else ("Holding" if a.held else ("On the lever" if a.handle else "%.0f cm up" % maxf((a.grip().origin.y - p.gait._y) * 10.0, 0.0)))
 	_text(c, Vector2(110, 48), doing, 19, AMBER if a.blocked else INK, HORIZONTAL_ALIGNMENT_RIGHT, c.size.x - 130)
 	var open := a.claw / SabotArm.CLAW_OPEN
 	_text(c, Vector2(20, 86), "Claw", 18); _text(c, Vector2(200, 86), "%.1f cm" % (ArmIK.gap(a.claw) * 10.0), 18, INK, HORIZONTAL_ALIGNMENT_RIGHT, c.size.x - 220)
-	c.draw_rect(Rect2(88, 76, 112, 8), SOFT); c.draw_rect(Rect2(88, 76, 112 * open, 8), RED)
-	var x := _key(c, Vector2(20, 110), "RT", true); _text(c, Vector2(x, 133), "Close", 17); x = _key(c, Vector2(x + 52, 110), "LT", false); _text(c, Vector2(x, 133), "Open", 17)
-	x = _key(c, Vector2(x + 50, 110), "LB", false); _text(c, Vector2(x, 133), "Walk", 17)
+	c.draw_rect(Rect2(100, 76, 86, 8), SOFT); c.draw_rect(Rect2(100, 76, 86 * open, 8), RED)
+	var x := _key(c, Vector2(20, 110), "RT", true); _text(c, Vector2(x, 133), "Close", 17); x = _key(c, Vector2(x + 58, 110), "LT", false); _text(c, Vector2(x, 133), "Open", 17)
+	x = _key(c, Vector2(x + 55, 110), "LB", false); _text(c, Vector2(x, 133), "Walk", 17)
 
 ## Shows where the claw is over the ground: a line straight down and a ring where it lands.
 func _claw_marker(c: Control, cam: Camera3D, view: Vector2) -> void:
@@ -137,7 +197,7 @@ func _draw_inset(c: Control) -> void:
 	c.draw_rect(Rect2(Vector2.ZERO, c.size), RED if p.mode == SabotPlayer.Mode.FIRE else INK, false, 3.0)
 	_claw_marker(c, p.inset_cam, Vector2(p.inset_view.size))
 	var t := "Chase cam" if p.swapped else ("Claw cam (sim only)" if p.arm_fitted else "Sense cam")
-	c.draw_rect(Rect2(2, 2, 62 + font.get_string_size(t, HORIZONTAL_ALIGNMENT_LEFT, -1, 18).x, 44), PAPER)
+	c.draw_rect(Rect2(2, 2, 62 + _wide(t, 18), 44), PAPER)
 	c.draw_arc(Vector2(26, 24), 13, 0, TAU, 32, INK, 2.0, true)
 	_text(c, Vector2(13, 30), "Y", 16, INK, HORIZONTAL_ALIGNMENT_CENTER, 26)
 	_text(c, Vector2(48, 30), t, 18)
@@ -184,16 +244,40 @@ func _draw_dial(c: Control) -> void:
 		var tip := o + Vector2.from_angle(a) * (r - 6); var side := Vector2.from_angle(a + PI / 2) * 6.0
 		c.draw_colored_polygon(PackedVector2Array([tip, tip - Vector2.from_angle(a) * 12 + side, tip - Vector2.from_angle(a) * 12 - side]), AMBER if close else RED)
 
-func _draw_lines(c: Control) -> void:
-	if Settings.on("fps"): _text(c, Vector2(c.size.x - 148, 38), "%d fps" % Engine.get_frames_per_second(), 18, Color(0.97, 0.97, 0.96), HORIZONTAL_ALIGNMENT_RIGHT, 120)
-	if status:
-		var w := font.get_string_size(status, HORIZONTAL_ALIGNMENT_LEFT, -1, 20).x + 36.0
-		c.draw_rect(Rect2(c.size.x / 2 - w / 2, 80, w, 34), PAPER); _text(c, Vector2(c.size.x / 2 - w / 2, 104), status, 20, INK, HORIZONTAL_ALIGNMENT_CENTER, w)
-	if prompt:
-		var w := font.get_string_size(prompt, HORIZONTAL_ALIGNMENT_LEFT, -1, 20).x + 74.0
-		var at := Vector2(c.size.x / 2 - w / 2, _inset.position.y - 50)
-		c.draw_rect(Rect2(at, Vector2(w, 38)), PAPER); c.draw_circle(at + Vector2(24, 19), 13, Color(0.16, 0.50, 0.24), true, -1.0, true)
-		_text(c, at + Vector2(11, 25), "A", 17, Color.WHITE, HORIZONTAL_ALIGNMENT_CENTER, 26); _text(c, at + Vector2(48, 26), prompt, 20)
+func _draw_fps(c: Control) -> void:
+	if Settings.on("fps"): _bright(c, Vector2(c.size.x - 148, 38), "%d fps" % Engine.get_frames_per_second(), 18, HORIZONTAL_ALIGNMENT_RIGHT, 120)
+func _draw_info(c: Control) -> void: _bright(c, Vector2(0, 19), note.text.get_slice("\n", 0), 18)
+func _draw_status(c: Control) -> void:
+	var t := status if status else ("Zone line" if editing else ""); if not t: return
+	c.draw_rect(Rect2(Vector2.ZERO, c.size), PAPER); _text(c, Vector2(0, 24), t, 20, INK, HORIZONTAL_ALIGNMENT_CENTER, c.size.x)
+func _draw_prompt(c: Control) -> void:
+	var t := prompt if prompt else ("What A does here" if editing else ""); if not t: return
+	c.draw_rect(Rect2(Vector2.ZERO, c.size), PAPER); c.draw_circle(Vector2(24, 19), 13, Color(0.16, 0.50, 0.24), true, -1.0, true)
+	_text(c, Vector2(11, 25), "A", 17, Color.WHITE, HORIZONTAL_ALIGNMENT_CENTER, 26); _text(c, Vector2(48, 26), t, 20)
+
+## The 12 leg servos. The bar is the real range of the joint, the tick is where it stands. Red: at its limit.
+func _draw_servo(c: Control) -> void:
+	const SHORT := ["yaw", "raise", "knee"]
+	var lim: Dictionary = p.rig.rig.leg_limits_deg; var bad := false
+	for l: String in SabotGait.LEGS: if at_limit(l, "yaw") or at_limit(l, "raise") or at_limit(l, "knee"): bad = true
+	_card(c, RED if bad else INK); _text(c, Vector2(20, 32), "Servos", 19); _text(c, Vector2(110, 32), "%.1f cm/s" % (p.gait.vel.length() * 10.0), 17, INK, HORIZONTAL_ALIGNMENT_RIGHT, c.size.x - 130)
+	for i in 3: _text(c, Vector2(82 + i * 62, 56), ["Swing", "Lift", "Knee"][i], 13, Color(INK, 0.6), HORIZONTAL_ALIGNMENT_CENTER, 58)
+	var row := 0
+	for l: String in ["FR", "FL", "RR", "RL"]:       # the CAD names are seen from the front, so FR is his own left
+		var y := 66.0 + row * 48.0; row += 1; var left: bool = p.rig.rig.legs[l].robot_side == "left"
+		if row > 1: c.draw_line(Vector2(16, y), Vector2(c.size.x - 16, y), Color(INK, 0.12), 1.0)
+		_text(c, Vector2(20, y + 20), "Front" if l[0] == "F" else "Rear", 14); _text(c, Vector2(20, y + 38), "left" if left else "right", 14, Color(INK, 0.65))
+		if p.gait.air[l]: c.draw_arc(Vector2(68, y + 24), 5, 0, TAU, 20, RED, 2.0, true)
+		else: c.draw_circle(Vector2(68, y + 24), 5, Color(INK, 0.8), true, -1.0, true)
+		for i in 3:
+			var v: float = p.rig.angles[l][SHORT[i]]; var r: Array = lim[["yaw", "femur_raise", "knee_out"][i]]; var x := 82.0 + i * 62.0; var red := at_limit(l, SHORT[i])
+			_text(c, Vector2(x, y + 24), "%d\u00b0" % roundi(v), 17, RED if red else INK, HORIZONTAL_ALIGNMENT_CENTER, 58)
+			c.draw_rect(Rect2(x + 4, y + 34, 50, 3), SOFT); c.draw_rect(Rect2(x + 3 + 50.0 * clampf(inverse_lerp(r[0], r[1], v), 0.0, 1.0), y + 30, 3, 11), RED if red else INK)
+
+## A joint within half a degree of the end of its range.
+func at_limit(leg: String, joint: String) -> bool:
+	var r: Array = p.rig.rig.leg_limits_deg[{"yaw": "yaw", "raise": "femur_raise", "knee": "knee_out"}[joint]]; var v: float = p.rig.angles[leg][joint]
+	return v <= r[0] + 0.5 or v >= r[1] - 0.5
 
 ## A slim strip: compass letters, fine ticks, the heading in the middle, and a marker for every place on the map.
 func _draw_compass(c: Control) -> void:
@@ -253,10 +337,24 @@ func _crosshair(c: Control, cam: Camera3D, k: Vector2, size: float) -> void:
 		var d := Vector2.from_angle(a * PI / 2)
 		for w: Array in [[Color(0, 0, 0, 0.55), 5.0], [Color(1, 1, 1, 0.95), 2.4]]: c.draw_line(at + d * r * 0.62, at + d * r * 1.25, w[0], w[1] * size, true)
 	c.draw_circle(at, 3.4 * size, Color(0, 0, 0, 0.55)); c.draw_circle(at, 2.2 * size, Color.WHITE)
+	if look == "military": _range_ticks(c, cam, k, at, size)
 	if size < 1.0 or not p.prediction.hit: return
 	var land := cam.unproject_position(p.prediction.pos) * k
 	if cam.is_position_behind(p.prediction.pos) or not Rect2(Vector2.ZERO, c.size).has_point(land):
 		c.draw_string_outline(font, at + Vector2(-90, 56), "lands at %.0f m" % p.prediction.metres, HORIZONTAL_ALIGNMENT_CENTER, 180, 18, 5, Color(0.08, 0.09, 0.11, 0.8)); _text(c, at + Vector2(-90, 56), "lands at %.0f m" % p.prediction.metres, 18, Color.WHITE, HORIZONTAL_ALIGNMENT_CENTER, 180)
+
+## Military: fine marks to both sides, and a line where the shot will be after 5, 10, 20 and 30 m.
+func _range_ticks(c: Control, cam: Camera3D, k: Vector2, at: Vector2, size: float) -> void:
+	for i in range(2, 7):
+		for s: float in [-1.0, 1.0]: var x := at.x + s * i * 22.0 * size; var h := (9.0 if i % 2 == 0 else 5.0) * size; c.draw_line(Vector2(x, at.y - h), Vector2(x, at.y + h), Color(1, 1, 1, 0.85), 2.0 * size, true)
+	var from: Vector3 = p.prediction.points[0]; var next := 0; const FAR := [50.0, 100.0, 200.0, 300.0]
+	for q: Vector3 in p.prediction.points:
+		if next >= FAR.size(): break
+		if q.distance_to(from) < FAR[next]: continue
+		if not cam.is_position_behind(q):
+			var s := cam.unproject_position(q) * k; var w := (34.0 - next * 6.0) * size; c.draw_line(s - Vector2(w, 0), s + Vector2(w, 0), Color(0, 0, 0, 0.5), 4.0 * size, true); c.draw_line(s - Vector2(w, 0), s + Vector2(w, 0), Color(1, 1, 1, 0.95), 2.0 * size, true)
+			if size == 1.0: _bright(c, s + Vector2(w + 7, 5), "%d" % (FAR[next] / 10), 14)
+		next += 1
 
 ## Landing marker: hollow while the wheels are not ready, solid when a shot would leave.
 func _marker(c: Control, cam: Camera3D, view: Vector2, size: float) -> void:

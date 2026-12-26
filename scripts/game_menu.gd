@@ -10,6 +10,11 @@ var page := ""
 var _panel := PanelContainer.new()
 var _box := StyleBoxFlat.new()
 var _shade := ColorRect.new()
+var _foot := Control.new()      # what the buttons do, at the bottom of the panel
+var _side := MenuSide.new()     # map and explanations, right of the panel
+var _slide := 1.0
+const WIDE := 500.0
+const LEFT := 70.0
 var _pages := {}    # name -> {"box", "parent", "rows": [{"node", "text", "change", "to"}]}
 var _building := ""
 var _held := Vector2i.ZERO
@@ -20,16 +25,18 @@ var _press := AudioStreamPlayer.new()
 func setup(g: Sandbox) -> void:
 	game = g; layer = 5; process_mode = Node.PROCESS_MODE_ALWAYS
 	for s: Array in [[_move, "ui_move"], [_press, "ui_press"]]: s[0].stream = load("res://sounds/%s.wav" % s[1]); s[0].bus = "Interface"; s[0].volume_db = -8; add_child(s[0])
-	_shade.color = Color(0.05, 0.06, 0.08, 0.45); _shade.set_anchors_preset(Control.PRESET_FULL_RECT); add_child(_shade)
-	_box.border_width_top = 4; _box.set_content_margin_all(26); _panel.add_theme_stylebox_override("panel", _box); add_child(_panel)
+	var blur := ShaderMaterial.new(); blur.shader = load("res://shaders/menu_blur.gdshader"); _shade.material = blur; _shade.set_anchors_preset(Control.PRESET_FULL_RECT); add_child(_shade)
+	_side.menu = self; add_child(_side); _side.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_box.border_width_top = 4; _box.set_content_margin_all(26); _box.content_margin_bottom = 58; _panel.add_theme_stylebox_override("panel", _box); add_child(_panel)
+	_foot.mouse_filter = Control.MOUSE_FILTER_IGNORE; _foot.draw.connect(_draw_foot); add_child(_foot)
 	_build()
 	hide()
 
 func _build() -> void:
 	for k: String in _pages: _pages[k].box.queue_free()
 	_pages = {}
-	_box.bg_color = Color(SabotHud.PAPER, 0.97); _box.border_color = SabotHud.RED
-	_main_page(); _settings_page(); _display_page(); _sound_page(); _play_page(); _help_page(); _build_page(); _physics_page()
+	_box.bg_color = Color(SabotHud.PAPER, 0.94); _box.shadow_color = Color(0, 0, 0, 0.35); _box.shadow_size = 24; _box.border_color = SabotHud.RED
+	_main_page(); _settings_page(); _display_page(); _sound_page(); _play_page(); _help_page(); _build_page(); _physics_page(); _hud_page()
 
 func _main_page() -> void:
 	_page("main", "Sabot Simulator")
@@ -95,7 +102,7 @@ func _physics_page() -> void:
 
 func _settings_page() -> void:
 	_page("settings", "Settings", "main")
-	_link("Display", "display"); _link("Sound", "sound"); _link("Gameplay", "play"); _link("Help and controls", "help")
+	_link("Display", "display"); _link("HUD", "hud"); _link("Sound", "sound"); _link("Gameplay", "play"); _link("Help and controls", "help")
 
 func _display_page() -> void:
 	_page("display", "Display", "settings")
@@ -108,6 +115,17 @@ func _display_page() -> void:
 	_option(func() -> String: return "Frame limit: %d" % Settings.value("limit"), func(d: int) -> void: Settings.change("limit", Sandbox.LIMITS[posmod(Sandbox.LIMITS.find(int(Settings.value("limit"))) + d, Sandbox.LIMITS.size())]); game.apply_screen())
 	_option(func() -> String: return "Smooth edges: " + ["off", "2x", "4x", "8x"][Settings.value("smooth")], func(d: int) -> void: Settings.change("smooth", posmod(int(Settings.value("smooth")) + d, 4)); game.apply_screen())
 	_switch("Show frame rate", "fps")
+
+func _hud_page() -> void:
+	_page("hud", "HUD", "settings")
+	_option(func() -> String: return "HUD style: " + SabotHud.STYLES[SabotHud.look].name, func(d: int) -> void: set_hud(_next(SabotHud.STYLES.keys(), SabotHud.look, d)))
+	_button("Move and resize parts", func() -> void: game.hud_editor.open())
+	_title("Shown in this style", 18)
+	for id: String in HudLayout.PARTS: _option(func() -> String: return "%s: %s" % [HudLayout.PARTS[id], _yes(game.hud.shown(id))], func(_d: int) -> void: HudLayout.put(SabotHud.look, id, {"on": not game.hud.shown(id)}))
+	_title("Layout", 18)
+	_act(func() -> String: return _ask("hud", "Reset layout", "Press again to reset the %s layout" % SabotHud.STYLES[SabotHud.look].name), func() -> void: if _sure_of("hud"): HudLayout.reset(SabotHud.look); HudLayout.save())
+
+func set_hud(id: String) -> void: Settings.change("hud", id); SabotHud.use(id); restyle()
 
 func _play_page() -> void:
 	_page("play", "Gameplay", "settings")
@@ -122,7 +140,7 @@ func _play_page() -> void:
 
 func _help_page() -> void:
 	_page("help", "Help and controls", "settings")
-	var g := GridContainer.new(); g.columns = 3; g.add_theme_constant_override("h_separation", 34); g.add_theme_constant_override("v_separation", 5); _pages["help"].box.add_child(g)
+	var g := GridContainer.new(); g.columns = 3; g.add_theme_constant_override("h_separation", 34); g.add_theme_constant_override("v_separation", 2); _pages["help"].box.add_child(g)
 	for r: Array in [["", "Xbox controller", "Keyboard and mouse"]] + Sandbox.CONTROLS:
 		for i in 3: g.add_child(_label(r[i], 18, SabotHud.RED if r[0] == "" else (SabotHud.INK if i == 0 else Color(SabotHud.INK, 0.72))))
 
@@ -141,33 +159,29 @@ static func _next(all: Array, now: String, d: int) -> String: return all[posmod(
 
 # --- building blocks -------------------------------------------------------------------------------------------------
 func _page(id: String, title: String, parent := "") -> void:
-	var b := VBoxContainer.new(); b.add_theme_constant_override("separation", 5); b.hide(); _panel.add_child(b)
-	_building = id; _pages[id] = {"box": b, "parent": parent, "rows": []}; _title(title, 30)
+	var b := VBoxContainer.new(); b.add_theme_constant_override("separation", 3); b.hide(); _panel.add_child(b)
+	_building = id; _pages[id] = {"box": b, "parent": parent, "rows": []}; _title(title, 34)
 	if parent: _button("Back", back)
 
 func _title(t: String, size: int) -> void:
-	_pages[_building].box.add_child(_label(t, size, SabotHud.RED if size > 20 else Color(SabotHud.INK, 0.65)))
+	var l := _label(t if size > 20 else t.to_upper(), size if size > 20 else 13, SabotHud.INK if size > 20 else Color(SabotHud.RED, 1.0))
+	if size <= 20: l.custom_minimum_size.y = 24; l.vertical_alignment = VERTICAL_ALIGNMENT_BOTTOM
+	_pages[_building].box.add_child(l)
 
 func _label(t: String, size: int, color: Color) -> Label:
 	var l := Label.new(); l.text = t; var s := LabelSettings.new(); s.font = load("res://fonts/ChakraPetch.ttf"); s.font_size = size; s.font_color = color; l.label_settings = s; return l
 
-func _row(b: Button, text: Callable, change := Callable()) -> void:
-	b.custom_minimum_size = Vector2(440, 36); b.alignment = HORIZONTAL_ALIGNMENT_LEFT
-	b.add_theme_font_override("font", load("res://fonts/ChakraPetch.ttf")); b.add_theme_font_size_override("font_size", 19)
-	for state: Array in [["normal", Color(SabotHud.INK, 0.06)], ["hover", Color(SabotHud.INK, 0.14)], ["pressed", Color(SabotHud.RED, 0.35)], ["focus", Color(0, 0, 0, 0)]]:
-		var s := StyleBoxFlat.new(); s.bg_color = state[1]; s.content_margin_left = 14; s.set_corner_radius_all(4)
-		if state[0] == "focus": s.set_border_width_all(3); s.border_color = SabotHud.RED
-		b.add_theme_stylebox_override(state[0], s)
-	for c: String in ["font_color", "font_hover_color", "font_focus_color", "font_hover_pressed_color", "font_pressed_color"]: b.add_theme_color_override(c, SabotHud.INK)
+func _row(b: MenuRow, text: Callable, change := Callable()) -> void:
+	b.custom_minimum_size = Vector2(WIDE - 52, 34); b.mouse_entered.connect(func() -> void: if visible: b.grab_focus()); b.choice = change.is_valid()
 	_pages[_building].box.add_child(b); _pages[_building].rows.append({"node": b, "text": text, "change": change, "to": ""})
 
 func _button(text: String, act: Callable) -> void:
-	var b := Button.new(); b.pressed.connect(func() -> void: _press.play(); act.call(); refresh())
+	var b := MenuRow.new(); b.pressed.connect(func() -> void: _press.play(); act.call(); refresh())
 	_row(b, func() -> String: return text)
 
 ## Like a button, but its text can change.
 func _act(text: Callable, act: Callable) -> void:
-	var b := Button.new(); b.pressed.connect(func() -> void: _press.play(); act.call(); refresh()); _row(b, text)
+	var b := MenuRow.new(); b.pressed.connect(func() -> void: _press.play(); act.call(); refresh()); _row(b, text)
 
 ## Slider over real numbers.
 func _range(text: String, low: float, high: float, step: float, read: Callable, write: Callable, show_as: Callable) -> void:
@@ -177,14 +191,14 @@ func _range(text: String, low: float, high: float, step: float, read: Callable, 
 	_row(s, func() -> String: return text, func(d: int) -> void: write.call(clampf(snappedf(read.call() + d * step, step), low, high)))
 
 func _link(text: String, to: String) -> void:
-	_button(text, show_page.bind(to)); _pages[_building].rows[-1].to = to
+	_button(text, show_page.bind(to)); _pages[_building].rows[-1].to = to; _pages[_building].rows[-1].node.leads = true
 
 func _switch(text: String, key: String) -> void:
 	_option(func() -> String: return "%s: %s" % [text, _yes(Settings.on(key))], func(_d: int) -> void: Settings.change(key, not Settings.on(key)); game.apply_screen())
 
 ## A setting with a few choices: A steps on, left and right go both ways.
 func _option(text: Callable, change: Callable) -> void:
-	var b := Button.new(); b.pressed.connect(func() -> void: _press.play(); change.call(1); refresh())
+	var b := MenuRow.new(); b.pressed.connect(func() -> void: _press.play(); change.call(1); refresh())
 	_row(b, func() -> String: return "%s" % text.call(), change)
 
 func _slider(text: String, read: Callable, write: Callable) -> void:
@@ -201,7 +215,7 @@ func show_page(id: String) -> void:
 	var from := page; page = id; _asking = ""; _said = ""
 	for k: String in _pages: _pages[k].box.visible = k == id
 	refresh()
-	_panel.reset_size(); _panel.set_anchors_and_offsets_preset(Control.PRESET_CENTER); _panel.grow_horizontal = Control.GROW_DIRECTION_BOTH; _panel.grow_vertical = Control.GROW_DIRECTION_BOTH
+	_slide = 0.0; _settle(); (_shade.material as ShaderMaterial).set_shader_parameter("clear", 1.0 if id in ["hud", "display"] else 0.0)     # here he must see what he changes
 	var rows: Array = _pages[id].rows; var to: Button = rows[0].node
 	for r: Dictionary in rows: if from and r.to == from: to = r.node      # coming back: stay on the row he came from
 	to.grab_focus()
@@ -225,6 +239,21 @@ func close() -> void:
 func back() -> void:
 	if page == "main": close()
 	else: _press.play(); Sound.save(); show_page(_pages[page].parent)
+
+## The panel stands at the left, in the middle of the height, and glides in when a page opens.
+func _settle() -> void:
+	_panel.reset_size(); var s := get_viewport().get_visible_rect().size; var e := 1.0 - pow(1.0 - _slide, 3.0)
+	_panel.position = Vector2(LEFT - 26.0 * (1.0 - e), maxf((s.y - _panel.size.y) / 2, 0.0)); _panel.modulate.a = lerpf(0.2, 1.0, e)
+	_foot.position = _panel.position + Vector2(26, _panel.size.y - 46); _foot.size = Vector2(_panel.size.x - 52, 32); _foot.modulate.a = e; _foot.queue_redraw(); _side.queue_redraw()
+
+func _draw_foot() -> void:
+	var f: Font = load("res://fonts/ChakraPetch.ttf"); var x := 0.0; var r := _current() if visible and _pages.has(page) else {}
+	_foot.draw_line(Vector2.ZERO, Vector2(_foot.size.x, 0), Color(SabotHud.INK, 0.14), 1.0)
+	var keys := [["A", "Change" if r and r.change.is_valid() else "Choose", Color(0.20, 0.55, 0.28)], ["B", "Back" if page != "main" else "Close", Color(0.72, 0.17, 0.15)]]
+	for k: Array in keys:
+		_foot.draw_circle(Vector2(x + 11, 20), 11, k[2], true, -1.0, true); _foot.draw_string(f, Vector2(x, 25), k[0], HORIZONTAL_ALIGNMENT_CENTER, 22, 14, Color.WHITE)
+		_foot.draw_string(f, Vector2(x + 29, 25), k[1], HORIZONTAL_ALIGNMENT_LEFT, -1, 15, Color(SabotHud.INK, 0.75)); x += 48 + f.get_string_size(k[1], HORIZONTAL_ALIGNMENT_LEFT, -1, 15).x
+	if r and r.change.is_valid(): _foot.draw_string(f, Vector2(x, 25), "<  >   Adjust", HORIZONTAL_ALIGNMENT_LEFT, -1, 15, Color(SabotHud.INK, 0.75))
 
 # --- input -----------------------------------------------------------------------------------------------------------
 func _input(e: InputEvent) -> void:
@@ -266,6 +295,7 @@ func _direction() -> Vector2i:
 
 func _process(dt: float) -> void:
 	if not visible: return
+	_slide = minf(_slide + dt / 0.16, 1.0); _settle()
 	var way := _direction()
 	if way == Vector2i.ZERO: _held = way; return
 	if way != _held: _held = way; _wait = FIRST_WAIT; _step(way); return

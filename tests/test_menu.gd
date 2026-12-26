@@ -22,7 +22,7 @@ func go(to: String) -> void:
 	for i in 30: if on() != to: await press(JOY_BUTTON_DPAD_DOWN)
 
 func _go() -> void:
-	Scores.keep = false; Sound.keep = false; Settings.keep = false; Builder.keep = false
+	Scores.keep = false; Sound.keep = false; Settings.keep = false; Builder.keep = false; HudLayout.keep = false
 	game = load("res://scenes/sandbox.tscn").instantiate(); root.add_child(game); current_scene = game; await ticks(10)
 	var only := OS.get_cmdline_user_args()
 	for i in 3:

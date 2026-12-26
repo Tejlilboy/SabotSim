@@ -32,6 +32,9 @@ Tejwant does the hardware and the direction. You write the code. Explain what ch
 | `scripts/sabot_player.gd` | Driver input, walk and fire modes, chase and Sense cameras |
 | `scripts/sabot_gun.gd`, `ballistics.gd`, `data/tuning.json` | Wheels, gels, marks, landing prediction, and all their numbers |
 | `scripts/hud.gd` | The approved HUD, each part drawn in its own rectangle. The feet and twist picture is the real model from above: he found a drawn diagram too basic |
+| `scripts/hud_layout.gd`, `hud_editor.gd` | **HUD styles and layouts** (v0.12): a style is a line in `SabotHud.STYLES` (colors) and one in `HudLayout.STYLES` (what shows, where). Parts are drawn at `_base()` size and scaled. His own layouts are in `user://hud_layout.json`; the editor opens from Settings > HUD |
+| `scripts/menu_row.gd`, `menu_side.gd` | Look of a menu line ("Name: value" is split, on and off become a switch), and the map beside the first page |
+| `tests/test_hud.gd` | Parts 0 to 2: styles, moving parts by controller and by mouse, saving and damaged files |
 | `scripts/world_look.gd`, `shaders/` | **World styles**: one entry in `WorldLook.STYLES` is a complete style. Give every new world object its material with `WorldLook.paint()`, or it will not follow the style |
 | `scripts/settings.gd` | Saved choices (`user://settings.json`). `Sandbox.CONTROLS` fills the help page: keep it up to date |
 | `scripts/props.gd`, `prop_body.gd`, `debris.gd` | Table of materials and loose objects, how they sound and break, capped fading pieces |
@@ -178,6 +181,7 @@ Provide a sandbox reset in the pause menu and on D-pad left.
 ## HUD options (Settings > HUD)
 
 - **Variants, switchable live:** *Standard* (the approved layout), *Minimal* (landing marker, shots and Sense view only), *Military* (olive panels, stencil labels, range ticks), *Engineer* (adds all 12 servo angles, foot contacts and speed). Each works in all three world styles.
+- As built in v0.12: all four styles, the layout editor and the servo monitor work. Positions are 0 to 1 of the free room, so a part cannot leave the screen. Picture sizes change only once a part is let go (driver hangs).
 - **Edit layout mode:** drag any HUD part, and resize it from its corners. This covers the Sense view, mode panel, twist dial, compass and servo monitor. The Sense view matters most: allow 15 to 60 percent of the screen width with its shape locked.
 - Works with the mouse and with the controller (left stick moves, right stick resizes, A picks up and drops, B cancels).
 - Snap lightly to edges, center and other parts, keep everything on screen, and give each part a show/hide switch.
@@ -217,7 +221,7 @@ Build it from reusable pieces, one scene per object, so adding more later is qui
 - Joints for hinges, ropes, seesaws and pendulums. Some objects break, into a limited number of pieces.
 - Different hit sounds and effects per material (paper, wood, steel, foam).
 - Sleep idle objects, and cap and fade old gels and debris. Stay above 60 fps with about 500 loose objects awake or asleep on his PC. Measure it, do not assume.
-- New tests that load the sandbox must set `Scores.keep`, `Sound.keep`, `Settings.keep` and `Builder.keep` to false, or they overwrite his own files.
+- New tests that load the sandbox must set `Scores.keep`, `Sound.keep`, `Settings.keep`, `Builder.keep` and `HudLayout.keep` to false, or they overwrite his own files.
 - A shape query lists a hollow cup once per collision piece (11 times). Use `Props.found()` before pushing anything, or it flies off.
 - **Graphics driver hangs on his PC** (Windows event 141, since before this project): v0.8 went down with one at 1440p, full screen, no frame limit. Keep the frame limit (120 by default). Run graphics tests in a window at 60 fps, never uncapped.
 - Physics tests run headless, like the gait tests: stacks stay up, gel never passes through a wall, nothing falls through the floor.

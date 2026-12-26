@@ -18,7 +18,7 @@ func go(to: String) -> void: for i in 30: if not on().begins_with(to): await pre
 func at(v: Vector3) -> void: b.cursor = v; b._free = v; await ticks(3)
 
 func _go() -> void:
-	Scores.keep = false; Sound.keep = false; Settings.keep = false; Builder.keep = false; Builder.folder = "user://test_layouts_%s/" % "".join(OS.get_cmdline_user_args())
+	Scores.keep = false; Sound.keep = false; Settings.keep = false; Builder.keep = false; HudLayout.keep = false; Builder.folder = "user://test_layouts_%s/" % "".join(OS.get_cmdline_user_args())
 	game = load("res://scenes/sandbox.tscn").instantiate(); root.add_child(game); current_scene = game; b = game.builder; p = game.player; await ticks(10)
 	var only := OS.get_cmdline_user_args(); var all := [_drive, _every, _rules, _cross]
 	for i in all.size(): if not only or int(only[0]) == i: await all[i].call()

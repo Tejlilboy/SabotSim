@@ -11,7 +11,7 @@ func ticks(n: int) -> void:
 	for i in n: await physics_frame
 
 func _go() -> void:
-	Scores.keep = false; Sound.keep = false; Settings.keep = false; Builder.keep = false
+	Scores.keep = false; Sound.keep = false; Settings.keep = false; Builder.keep = false; HudLayout.keep = false
 	var only := OS.get_cmdline_user_args()
 	game = load("res://scenes/sandbox.tscn").instantiate(); root.add_child(game); game.hands_off(); p = game.player; await ticks(10)
 	var all := [_flags.bind("real"), _flags.bind("arcade"), _ice, _city, _park, _bridge]
