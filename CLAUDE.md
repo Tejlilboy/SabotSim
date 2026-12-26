@@ -41,6 +41,7 @@ Tejwant does the hardware and the direction. You write the code. Explain what ch
 | `scripts/machines.gd`, `machine.gd`, `plate.gd` | Things with joints: steel plate, swinging target, wrecking ball, seesaw |
 | `scripts/hit_sounds.gd`, `source/sounds/make_hits.py` | Impact sounds per material, and the script that made the new ones |
 | `source/installer/` | **The setup program** he asked for: raise `config/version` in `project.godot`, then `bash source/installer/build.sh` gives `build/SabotSimulator_Setup_v<version>.exe` (Inno Setup, per user, no administrator). `make_icon.gd` and `pack_icon.py` make the icon from the model. Never change the `AppId`. Not signed, so Windows SmartScreen warns on other PCs |
+| `README.md`, `docs/screenshots/` | The GitHub page. Update its controls table with `Sandbox.CONTROLS`, and its pictures when the look changes. `docs/.gdignore` keeps them out of the game |
 | `tests/run_all.sh` | Runs every test side by side, under a minute. Run after any change |
 | `tests/test_aim.gd`, `test_gun.gd` | Fire stance rules; gels, marker accuracy and firing rules |
 | `tests/test_zones.gd` | Scoring, rebuilding stacks, and a driver that walks the whole course |
