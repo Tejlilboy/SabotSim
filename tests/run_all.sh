@@ -9,7 +9,7 @@ job() { local n="$1"; shift; timeout 200 "$G" --headless --fixed-fps 120 --path 
 gate() { while [ "$(jobs -rp | wc -l)" -ge 8 ]; do wait -n; done; }
 for f in real arcade; do for p in 0 1 2 3; do gate; job "gait_${f}_$p" tests/test_gait.gd -- $f $p & done; done
 for f in real arcade; do gate; job "terrain_$f" tests/test_terrain.gd -- $f & done
-for i in 0 1 2 3 4 5 6 7; do gate; job "yard_$i" tests/test_yard.gd -- $i & done
+for i in 0 1 2 3 4 5 6 7 8 9 10 11; do gate; job "yard_$i" tests/test_yard.gd -- $i & done
 gate; job rig tests/test_rig.gd &
 wait
 bad=0

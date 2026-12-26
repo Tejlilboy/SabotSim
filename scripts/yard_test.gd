@@ -6,21 +6,31 @@ const PLACES := [["Start", Vector3(0, 0, 0), 0.0], ["Ramp", Vector3(-9, 0, -2), 
 	["Rubble", Vector3(-20, 0, -2), 0.0], ["Hills", Vector3(20, 0, 0), 0.0], ["Stepping stones", Vector3(0, 0, 9), PI], ["Tunnel", Vector3(-11, 0, 9), PI]]
 var body := SabotBody.new()
 var place := 0
+## True small-scale gravity looks sped up on a robot this big on screen, so the default is softer. Falls take 1/sqrt(share) as long.
+const GRAVITY := [["Soft", 0.4], ["True scale", 1.0], ["Floaty", 0.2]]
+var pull := 0
 var _loose := []         # [body, where it started]
 
 func _ready() -> void:
 	super()
+	set_pull(0)
 	_box(Vector3(400, 2, 400), Vector3(0, -1, 0), Color.WHITE, false)
 	_build_world()
 	_build_loose()
 	add_child(body); body.setup(rig, gait)
-	help.text = "Left stick / WASD: walk     Right stick / arrows: turn, tilt camera     Click right stick or V: free cam     D-pad up/down or E/Q: zoom\nRB or Tab: next area     Menu or R: put everything back     X or F: real / arcade     Y or C: camo / red-white     Esc: quit"
+	help.text = "Left stick / WASD: walk     Right stick / arrows: turn, tilt camera     Click right stick or V: free cam     D-pad up/down or E/Q: zoom\nRB or Tab: next area     Menu or R: put everything back     D-pad right or G: gravity     X or F: real / arcade     Y or C: camo / red-white     Esc: quit"
 
 func _unhandled_input(e: InputEvent) -> void:
 	super(e)
 	if e.is_echo() or not e.is_pressed(): return
+	if (e is InputEventJoypadButton and e.button_index == JOY_BUTTON_DPAD_RIGHT) or (e is InputEventKey and e.physical_keycode == KEY_G): set_pull((pull + 1) % GRAVITY.size())
 	if (e is InputEventJoypadButton and e.button_index == JOY_BUTTON_RIGHT_SHOULDER) or (e is InputEventKey and e.physical_keycode == KEY_TAB):
 		place = (place + 1) % PLACES.size(); go_to(PLACES[place][1], PLACES[place][2])
+
+func set_pull(i: int) -> void:
+	pull = i
+	PhysicsServer3D.area_set_param(get_world_3d().space, PhysicsServer3D.AREA_PARAM_GRAVITY, 98.1 * GRAVITY[i][1])
+	for o: Array in _loose: o[0].sleeping = false
 
 func restart() -> void:
 	place = 0
@@ -31,7 +41,7 @@ func restart() -> void:
 		b.reset_physics_interpolation()
 
 func go_to(p: Vector3, heading: float) -> void:
-	gait._y = 0.0
+	gait._y = p.y
 	gait.reset(p, heading); cam_yaw = heading
 	draw_robot(); body.follow()
 	rig.reset_physics_interpolation()
@@ -42,7 +52,7 @@ func _physics_process(dt: float) -> void:
 
 func show_info() -> void:
 	super()
-	info.text = PLACES[place][0] + "\n" + info.text + "\nBody tilt %d°, height %.1f cm" % [roundi(rad_to_deg(gait.body_transform().basis.y.angle_to(Vector3.UP))), gait._y * 10]
+	info.text = PLACES[place][0] + "\n" + info.text + "\nBody tilt %d°, height %.1f cm\nGravity: %s" % [roundi(rad_to_deg(gait.body_transform().basis.y.angle_to(Vector3.UP))), gait._y * 10, GRAVITY[pull][0]]
 
 func camera_room(from: Vector3, back: Vector3) -> float:
 	var q := PhysicsRayQueryParameters3D.create(from, from + back * (dist + 0.4), Props.WORLD)

@@ -26,9 +26,7 @@ const MAX_GRADE := 0.55       # steepest body tilt, rise over run
 const STEP_UP := 0.35         # a foothold further above or below the body's own plane is refused
 const STEP_DOWN := 0.40
 const BELLY := 0.30           # ground may rise this far above the feet before the body lifts to clear it
-const SEARCH := [Vector2(-0.1, 0), Vector2(0.1, 0), Vector2(0, 0.12), Vector2(0, -0.12), Vector2(-0.2, 0), Vector2(0.2, 0),
-	Vector2(-0.2, 0.15), Vector2(-0.2, -0.15), Vector2(0.2, 0.15), Vector2(0.2, -0.15), Vector2(0, 0.25), Vector2(0, -0.25),
-	Vector2(-0.3, 0), Vector2(0.3, 0), Vector2(-0.4, 0), Vector2(0.4, 0), Vector2(-0.55, 0)]   # along, sideways
+const RAISE := 0.28           # how far he stands up taller to get a foot onto a high edge
 const LOOK := [0.15, 0.3, 0.45, 0.6]
 
 var pos := Vector3.ZERO       ## body position on the ground plane
@@ -53,6 +51,13 @@ var _lock := {}              # landing spot frozen near an edge
 var _hop := {}
 var _dir := Vector3.FORWARD  # last direction of travel, world
 var _still_for := 0.0
+var _probe_in := 0           # ticks until the next look ahead
+var _probe_ask := Vector3.ZERO
+var _free := 0.0             # clear distance ahead
+var _side := 1.0             # which way he last glided along an edge
+var _raise_for := 0.0        # seconds left standing taller
+var _boost := 0.0
+static var _search := _ring()   # offsets tried around a bad landing spot: along, sideways
 var _idle := true
 
 func _init(rig: Dictionary) -> void:
@@ -62,12 +67,15 @@ func _init(rig: Dictionary) -> void:
 
 func reset(p: Vector3, y: float) -> void:
 	pos = p; yaw = y; vel = Vector2.ZERO; spin = 0.0; phase = 0.0; _plan = Vector2.ZERO; _plan_spin = 0.0; _idle = true; _lean = Vector3.ZERO
-	_grade = Vector2.ZERO; _y = ground.call(p.x, p.z)
+	_grade = Vector2.ZERO; _y = ground.call(p.x, p.z); _boost = 0.0; _raise_for = 0.0; _probe_in = 0
 	for i in 4:   # let the tilt and the footholds agree with each other
 		for l: String in LEGS:
 			feet[l] = _home(l, pos, yaw); air[l] = false; _base[l] = feet[l].y
 		var g := _ground_plane()
 		_grade = g[0]; _y = g[1]
+	for l: String in LEGS:   # never start with a foot hanging over an edge
+		var s := _spot(l, [pos, yaw], [pos, yaw])
+		if s != Vector3.INF: feet[l] = s; _base[l] = s.y
 
 ## "real" peaks near 430 deg/s, the no-load rating of an MG996R at 6 V. "arcade" ignores that.
 func set_feel(feel: String) -> void:
@@ -157,7 +165,9 @@ func _follow_ground(dt: float) -> void:
 	for z: float in [-0.9, -0.45, 0.0, 0.45, 0.9]:
 		var q := pos + _frame(yaw) * Vector3(0, 0, z)
 		up = maxf(up, ground.call(q.x, q.z) - (y + g[0].x * (q.x - pos.x) + g[0].y * (q.z - pos.z)) - BELLY)
-	y += minf(up, 0.35)
+	_raise_for = maxf(_raise_for - dt, 0.0)
+	_boost = move_toward(_boost, RAISE if _raise_for > 0.0 else 0.0, dt * 0.6)
+	y += clampf(maxf(up, _boost), 0.0, 0.35)
 	var was_grade := _grade; var was_y := _y
 	var fine := _planted_ok(_pose(pos, yaw))
 	_grade = _grade.lerp(g[0], 1.0 - exp(-dt * 6.0))
@@ -186,12 +196,10 @@ func _terrain_limit(v: Vector2, w: float) -> Array:
 			if n == Vector3.ZERO: go = go.limit_length(allow); break
 			if into > allow: go += n * (into - allow)   # slides along the wall
 	if go.length() > 0.001:
-		_dir = go.normalized()
-		var free := 0.0
-		for d: float in LOOK:
-			if not _footing(pos + _dir * d, yaw): break
-			free = d
-		if free < LOOK[-1]: go = go.limit_length(free * 2.5)
+		_probe_in -= 1
+		if _probe_in <= 0 or _probe_ask.angle_to(go) > 0.1: _probe(go)
+		go = (_dir * go.length() * _dir.dot(go.normalized())).limit_length(_free * 2.5 if _free < LOOK[-1] else INF)
+	else: _probe_in = 0
 	if go.length() < 0.04 and v.length() >= 0.04: go = Vector3.ZERO
 	if w != 0.0:
 		var y := yaw + signf(w) * 0.12
@@ -200,19 +208,55 @@ func _terrain_limit(v: Vector2, w: float) -> Array:
 	var b := turn.inverse() * go
 	return [Vector2(b.x, -b.z), w]
 
-## True when every leg would find a foothold with the body there.
+## Looks ahead for footholds. When the way is blocked he first stands taller, then glides along the edge.
+func _probe(go: Vector3) -> void:
+	_probe_in = 4; _probe_ask = go
+	_dir = go.normalized()
+	_free = _free_along(_dir)
+	if _free >= 0.3: return
+	var y := _y
+	_y += RAISE - _boost
+	var taller := _free_along(_dir)
+	_y = y
+	if taller > _free:
+		_raise_for = 1.0
+		return
+	if _free > 0.0: return
+	for deg: float in [25.0, 50.0]:
+		for s: float in [_side, -_side]:
+			var d := go.normalized().rotated(Vector3.UP, deg_to_rad(deg * s))
+			var f := _free_along(d)
+			if f >= 0.3:
+				_dir = d; _free = f; _side = s
+				return
+
+func _free_along(d: Vector3) -> float:
+	var free := 0.0
+	for s: float in LOOK:
+		if not _footing(pos + d * s, yaw): break
+		free = s
+	return free
+
+## True when every leg either finds a foothold with the body there, or still reaches where it stands now.
 func _footing(p: Vector3, y: float) -> bool:
+	var inv := _pose(p, y).affine_inverse()
 	for l: String in LEGS:
-		if _spot(l, [p, y], [p, y]) == Vector3.INF: return false
+		if _spot(l, [p, y], [p, y]) == Vector3.INF and (air[l] or not _ok(l, inv * (feet[l] as Vector3))): return false
 	return true
 
-## The foothold nearest to the ideal one, searched along the direction of travel, then to the sides. INF when there is none.
+static func _ring() -> Array:
+	var out := []
+	for r: Array in [[0.1, 4], [0.2, 8], [0.35, 8], [0.55, 8]]:
+		for i in r[1]: out.append(Vector2.from_angle(PI + TAU * i / r[1]) * r[0])
+	return out
+
+## The foothold nearest to the ideal one, searched in widening rings around it. INF when there is none.
 ## mid: body pose halfway through the stance. land: body pose at touchdown.
 func _spot(l: String, mid: Array, land: Array) -> Vector3:
 	var h := _home(l, mid[0], mid[1])
 	if _can_stand(l, h, mid, land): return h
 	var side := _dir.cross(Vector3.UP)
-	for s: Vector2 in SEARCH:
+	for s: Vector2 in _search:
 		var q := h + _dir * s.x + side * s.y
 		q.y = ground.call(q.x, q.z) + float(_rig.legs[l].foot_rest[1])
 		if _can_stand(l, q, mid, land): return q
@@ -278,6 +322,7 @@ func _step_feet(still: bool, dt: float) -> void:
 				# lift only at the start of the slot, and only when there is somewhere to go
 				if f > 0.05: continue
 				if still and _at_rest(l): continue
+				if _aim_spot(l, 0.0) == Vector3.INF: continue   # nowhere to go: keep standing on it
 				air[l] = true; _from[l] = feet[l]; _u[l] = f
 				_tgt[l] = Vector3.INF; _lock[l] = false; _hop[l] = 0.0
 			var k := clampf((f - float(_u[l])) / (w - float(_u[l])), 0.0, 1.0)
@@ -307,7 +352,7 @@ func _aim(l: String, k: float, a: Vector3, dt: float) -> Vector3:
 	var w := 1.0 - DUTY
 	var land := _predict((1.0 - k) * w * cycle, _plan, _plan_spin)
 	var mid := _predict((1.0 - k) * w * cycle + DUTY * cycle * 0.5, _plan, _plan_spin)
-	var t := _spot(l, mid, land)
+	var t := _spot(l, mid, land)   # same rule as _aim_spot, with the poses kept for the checks below
 	if t == Vector3.INF: t = a   # nowhere to go: put it back down
 	if old != Vector3.INF:
 		var kept := Vector3(old.x, ground.call(old.x, old.z) + float(_rig.legs[l].foot_rest[1]), old.z)
@@ -321,6 +366,10 @@ func _aim(l: String, k: float, a: Vector3, dt: float) -> Vector3:
 		t.y = move_toward(old.y, t.y, dt * 4.0 / cycle)
 	_tgt[l] = t
 	return t
+
+func _aim_spot(l: String, k: float) -> Vector3:
+	var left := (1.0 - k) * (1.0 - DUTY) * cycle
+	return _spot(l, _predict(left + DUTY * cycle * 0.5, _plan, _plan_spin), _predict(left, _plan, _plan_spin))
 
 ## Hop needed to swing over whatever lies between two footholds.
 func _clearance(a: Vector3, b: Vector3) -> float:

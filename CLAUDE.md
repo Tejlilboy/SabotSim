@@ -53,7 +53,7 @@ He will want new skins, objects, zones and CAD updates. Build for that:
 
 ## Scale and axes
 
-- **1 unit = 10 cm.** Gravity is therefore 98.1. Small-object physics is unreliable at true scale, so keep this. Show real units (m, m/s) in the UI.
+- **1 unit = 10 cm.** Gravity is therefore 98.1. Small-object physics is unreliable at true scale, so keep this. Show real units (m, m/s) in the UI. True gravity looked sped up to Tejwant, so loose objects default to a softer setting (`GRAVITY` in `yard_test.gd`, 40 percent) until he picks one.
 - Forward is -Z, up is +Y. Feet rest at y = -0.017 in the CAD pose, so lift the robot by 0.017.
 - Leg names come from the CAD, viewed from the front: **"FL" is on Sabot's own RIGHT**. Use `robot_side` in `rig.json` for left/right logic and UI labels.
 
@@ -86,7 +86,7 @@ Provide a sandbox reset in the pause menu and on D-pad left.
 - A foot in the air aims for where its home spot will be half a stance after landing, following the planned speed ramp, then locks on touchdown.
 - Walking and turning share one step budget, so doing both flat out slows him down (to about half speed at worst).
 - `set_feel("real")`: 10.6 cm/s, about 1 cm lift, servos peak near 430 deg/s, the no-load rating of an MG996R at 6 V. `set_feel("arcade")`: 17 cm/s, about 760 deg/s, which the real servos cannot do. He picked both speeds, so keep them.
-- `gait.ground` is a callable `(x, z) -> height` and `gait.hull` gives wall distances. He climbs steps up to 3.5 cm, tilts and lifts the body to match, shortens or shifts steps to find a foothold, and stops at walls and ledges. Flat-ground walking is unchanged from the version he approved.
+- `gait.ground` is a callable `(x, z) -> height` and `gait.hull` gives wall distances. He tilts and lifts the body to match, shortens or shifts steps to find a foothold, glides along edges he cannot climb, and stops when pushed straight at them. He must always be able to walk away from an edge (`test_yard.gd` checks it). Flat-ground walking is unchanged from the version he approved.
 
 ## Walking rules (he has corrected these before)
 
