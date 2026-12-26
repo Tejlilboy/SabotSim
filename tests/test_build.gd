@@ -92,6 +92,8 @@ func _rules() -> void:
 		gun.clear(); game.set_time(t); var m := Transform3D(Basis(Vector3.RIGHT, 0.12), spot + Vector3(0, 8, 60)); var want := gun.predict(m); gun.last_hit = Vector3.INF; gun.last_touch = Vector3.INF; gun.launch(m.origin, -m.basis.z * gun.speed()); for i in 2400: await physics_frame; if gun.last_touch != Vector3.INF: break
 		check(want.hit and gun.last_touch.distance_to(want.pos) < 0.5 and want.pos.x > spot.x + 1.0, "time %d%%: wind carries the gel %.1f units, marker off by %.2f, %s against %s" % [t * 100, want.pos.x - spot.x, gun.last_touch.distance_to(want.pos), gun.last_touch, want.pos])
 	game.set_time(1.0); var kg := gun.mass(); game.set_gel("diameter_mm", 15.0); check(absf(gun.mass() / kg - 8.0) < 0.01 and absf(gun._ball.radius - 0.075) < 0.001, "a gel twice as wide is eight times as heavy")
+	var texts := []; for r: Dictionary in game.menu._pages.physics.rows: if r.node is MenuSlider: texts.append(r.node.words.call(0.0) if r.node.words.is_valid() else "no unit")
+	check(texts[1] == "8 m/s" and texts[2] == "15.0 mm" and not "no unit" in texts, "sliders show real units: %s" % [texts])
 	game.set_time(0.1); game.menu.open("physics"); check(Engine.time_scale == 1.0, "the menu never runs in slow motion"); game.menu.close(); check(Engine.time_scale == 0.1, "the world does"); game.normal_physics()
 	check(gun.t.gel.diameter_mm == 7.5 and gun.gravity < 20 and Engine.time_scale == 1.0 and WorldRules.wind == Vector3.ZERO and absf(gun.mass() - kg) < 1e-6, "back to normal")
 

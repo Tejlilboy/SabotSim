@@ -172,7 +172,8 @@ func _act(text: Callable, act: Callable) -> void:
 ## Slider over real numbers.
 func _range(text: String, low: float, high: float, step: float, read: Callable, write: Callable, show_as: Callable) -> void:
 	var s := MenuSlider.new(); s.read = func() -> float: return clampf(inverse_lerp(low, high, read.call()), 0.0, 1.0)
-	s.write = func(v: float) -> void: write.call(snappedf(lerpf(low, high, v), step)); s.words = func(_v: float) -> String: return show_as.call(read.call())
+	s.write = func(v: float) -> void: write.call(snappedf(lerpf(low, high, v), step))
+	s.words = func(_v: float) -> String: return show_as.call(read.call())
 	_row(s, func() -> String: return text, func(d: int) -> void: write.call(clampf(snappedf(read.call() + d * step, step), low, high)))
 
 func _link(text: String, to: String) -> void:
