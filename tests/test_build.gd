@@ -15,6 +15,8 @@ func press(k: JoyButton) -> void:
 func axis(a: JoyAxis, v: float) -> void: var e := InputEventJoypadMotion.new(); e.axis = a; e.axis_value = v; Input.parse_input_event(e); await ticks(3)
 func on() -> String: var r := game.menu._current(); return r.node.text if r else ""
 func go(to: String) -> void: for i in 30: if not on().begins_with(to): await press(JOY_BUTTON_DPAD_DOWN)
+func _pick(id: String) -> void:
+	await press(JOY_BUTTON_DPAD_RIGHT); var g := b._panel.grid; g.at = g.cells.map(func(c: Dictionary) -> String: return c.id).find(id); await press(JOY_BUTTON_A)
 func at(v: Vector3) -> void: b.cursor = v; b._free = v; await ticks(3)
 
 func _go() -> void:
@@ -28,13 +30,20 @@ func _go() -> void:
 func _drive() -> void:
 	await press(JOY_BUTTON_START); await go("Build"); await press(JOY_BUTTON_A); check(on() == "Back", "build page opens"); await go("Start building"); await press(JOY_BUTTON_A)
 	check(b.active and not game.menu.visible and b.cam.current, "build mode starts"); var stood := p.gait.pos
-	await at(Vector3(0, 0, 22)); await press(JOY_BUTTON_DPAD_RIGHT); check(b.holding() == "paper_cup" and b._ghost != null, "D-pad picks a paper cup")
+	var g := b._panel.grid; var ids := g.cells.map(func(c: Dictionary) -> String: return c.id); var all := []; for n: String in Catalog.groups(): all.append_array(Catalog.things(n).map(func(t: Array) -> String: return t[0]))
+	check(g.visible and ids == all, "it opens with all %d parts" % ids.size()); var over := 0
+	for i in ids.size(): for k in i: if g._cell(i).intersects(g._cell(k)): over += 1
+	check(over == 0 and range(ids.size()).all(func(i: int) -> bool: return g._frame().encloses(g._cell(i))), "all of them on one screen, none over another"); await press(JOY_BUTTON_DPAD_RIGHT); check(g.at == 1, "D-pad moves in the grid")
+	await press(JOY_BUTTON_DPAD_LEFT); await press(JOY_BUTTON_DPAD_LEFT); check(g.at == ids.size() - 1, "and goes round"); await press(JOY_BUTTON_DPAD_DOWN); check(g.cells[g.at].row == 0, "down from the last row is the first"); await press(JOY_BUTTON_B); check(not g.visible and b.active and not b.holding(), "B closes only the grid")
+	for id: String in ids: await _pick(id); if b.holding() != id or not b._ghost or g.visible: check(false, "%s can be taken" % id)
+	b.pick = 0; b.group = 0; b._remake()
+	await at(Vector3(0, 0, 22)); await _pick("paper_cup"); check(b.holding() == "paper_cup" and b._ghost != null, "A takes a paper cup from the grid")
 	await press(JOY_BUTTON_A); check(b.things.size() == 1, "A puts it down"); await ticks(60); check(absf(b.things[0]._loose[0][0].global_position.y - 0.475) < 0.03, "it stands on the floor")
 	await press(JOY_BUTTON_A); await ticks(60); check(b.things.size() == 2 and b.things[1]._loose[0][0].global_position.y > 0.6, "the next one slides over it, like real cups: %.2f up" % b.things[1]._loose[0][0].global_position.y)
 	await axis(JOY_AXIS_LEFT_X, 1.0); await ticks(60); await axis(JOY_AXIS_LEFT_X, 0.0); check(b.cursor.x > 2.0 and p.gait.pos == stood, "stick moves the ring, not Sabot: %.1f" % b.cursor.x)
 	await press(JOY_BUTTON_RIGHT_SHOULDER); await press(JOY_BUTTON_RIGHT_SHOULDER); check(b.holding() == "plate", "RB goes to the targets"); var h := b.heading; await axis(JOY_AXIS_TRIGGER_LEFT, 1.0); await axis(JOY_AXIS_TRIGGER_LEFT, 0.0); check(absf(absf(b.heading - h) - PI / 12) < 0.01, "LT turns by 15 degrees")
-	await press(JOY_BUTTON_DPAD_RIGHT); await at(Vector3(6, 0, 20)); await press(JOY_BUTTON_A); var red: Built = b.things[-1]; check(red.id == "switch", "red plate placed")
-	await press(JOY_BUTTON_RIGHT_SHOULDER); await press(JOY_BUTTON_RIGHT_SHOULDER); for i in 2: await press(JOY_BUTTON_DPAD_RIGHT)
+	await _pick("switch"); await at(Vector3(6, 0, 20)); await press(JOY_BUTTON_A); var red: Built = b.things[-1]; check(red.id == "switch", "red plate placed")
+	await press(JOY_BUTTON_RIGHT_SHOULDER); await press(JOY_BUTTON_RIGHT_SHOULDER); await _pick("door")
 	await at(Vector3(-8, 0, 20)); await press(JOY_BUTTON_A); var door: Built = b.things[-1]; check(door.id == "door", "door placed: " + door.id)
 	await press(JOY_BUTTON_B); check(b.active and not b.holding(), "B empties the hand"); await at(Vector3(6, 0, 20)); check(b._over == red, "the ring finds the plate"); await press(JOY_BUTTON_LEFT_STICK); await at(Vector3(-8, 0, 20)); await press(JOY_BUTTON_LEFT_STICK); check(red.links == [door.number], "plate linked to the door: " + b.note)
 	# move the plate: the link stays

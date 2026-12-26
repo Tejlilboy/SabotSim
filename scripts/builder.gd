@@ -57,10 +57,11 @@ func start() -> void:
 	p.stick = Vector2.ZERO; p.turn = 0.0; p.tilt = 0.0; p.fire = false; p.spin = false; p.squeeze = 0.0
 	p.set_process(false); p.set_process_unhandled_input(false); game.hud.hide(); p.inset_view.render_target_update_mode = SubViewport.UPDATE_DISABLED
 	_yaw = p.gait.yaw; heading = snappedf(_yaw, PI / 12); cursor = p.gait.pos + Basis(Vector3.UP, _yaw) * Vector3(0, 0, -7); _focus = cursor; _free = cursor
-	cam.make_current(); _ring.show(); _wires.show(); _panel.show(); _remake()
+	cam.make_current(); _ring.show(); _wires.show(); _panel.show(); _remake(); _panel.grid.open()
 
 func stop() -> void:
 	if not active: return
+	if _panel.grid.visible: _panel.grid.close()
 	_put_down(); active = false; linking = null; _light(null)
 	if _ghost: _ghost.queue_free(); _ghost = null
 	var p := game.player; p.set_process(true); p.set_process_unhandled_input(true); game.hud.show(); p.inset_view.render_target_update_mode = SubViewport.UPDATE_ALWAYS
@@ -72,6 +73,9 @@ func holding() -> String: return _moving.id if _moving else (list()[pick - 1][0]
 
 func choose(d: int) -> void: _put_down(); pick = posmod(pick + d, list().size() + 1); _remake()
 func choose_group(d: int) -> void: _put_down(); group = posmod(group + d, Catalog.groups().size()); pick = 1; _remake()
+
+## Straight to one part, from the grid.
+func hold(g: int, n: int) -> void: _put_down(); group = g; pick = n; _remake()
 
 func _remake() -> void:
 	if _ghost: _ghost.queue_free(); _ghost = null
@@ -171,6 +175,7 @@ func _light(b: Built) -> void:
 
 func _unhandled_input(e: InputEvent) -> void:
 	if not active: return
+	if _panel.grid.visible: _panel.grid.input(e); return
 	if e is InputEventMouseMotion and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED: _look += Vector2(e.relative.x, e.relative.y) * 0.0035; return
 	if e is InputEventMouseButton and e.pressed:
 		match e.button_index:
@@ -188,15 +193,14 @@ func _unhandled_input(e: InputEvent) -> void:
 			JOY_BUTTON_Y: copy()
 			JOY_BUTTON_LEFT_SHOULDER: choose_group(-1)
 			JOY_BUTTON_RIGHT_SHOULDER: choose_group(1)
-			JOY_BUTTON_DPAD_LEFT: choose(-1)
-			JOY_BUTTON_DPAD_RIGHT: choose(1)
+			JOY_BUTTON_DPAD_LEFT, JOY_BUTTON_DPAD_RIGHT: _panel.grid.open()
 			JOY_BUTTON_LEFT_STICK: link()
 			JOY_BUTTON_RIGHT_STICK: snap = not snap
 	elif e is InputEventKey:
 		match e.physical_keycode:
 			KEY_LEFT: choose(-1)
 			KEY_RIGHT: choose(1)
-			KEY_TAB: if not e.echo: choose_group(1)
+			KEY_TAB: if not e.echo: _panel.grid.open()
 			KEY_X, KEY_DELETE: if not e.echo: delete()
 			KEY_C: if not e.echo: copy()
 			KEY_L: if not e.echo: link()
@@ -206,6 +210,7 @@ func _unhandled_input(e: InputEvent) -> void:
 func _process(real: float) -> void:
 	if not active: return
 	var dt := real / maxf(Engine.time_scale, 0.01)     # building does not slow down in slow motion
+	if _panel.grid.visible: step(dt, Vector2.ZERO, Vector2.ZERO, 0.0, 0.0); return
 	var p := game.player
 	var move := SabotGait.shape(Vector2(Input.get_joy_axis(0, JOY_AXIS_LEFT_X), -Input.get_joy_axis(0, JOY_AXIS_LEFT_Y))) + Vector2(p._keys(KEY_A, KEY_D), p._keys(KEY_S, KEY_W))
 	var look := SabotGait.shape(Vector2(Input.get_joy_axis(0, JOY_AXIS_RIGHT_X), Input.get_joy_axis(0, JOY_AXIS_RIGHT_Y)))

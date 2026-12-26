@@ -61,6 +61,7 @@ Tejwant does the hardware and the direction. You write the code. Explain what ch
 | `tests/test_battle.gd` | Parts 0 to 4: streets, damage, a whole mission, armor and repair, the other missions; also the v0.13 fixes |
 | `scripts/catalog.gd`, `built.gd` | **Spawn menu list**: one line in `GROUPS` and a case in `make()` adds a thing. Loose objects appear by themselves. `act` = what a link sets off |
 | `scripts/builder.gd`, `builder_hud.gd` | Build mode, links, five layout slots in `user://layouts/`. What he built is kept in `current.json` |
+| `scripts/parts_grid.gd` | All parts of build mode on one screen with pictures, filled from the catalog (he did not want to step through them one by one). Opens with build mode, D-pad left or right, or Tab |
 | `scripts/world_rules.gd` | Wind, and `pace()`: how much soft gravity slows knocks. The physics panel is a page in `game_menu.gd` |
 | `tests/test_build.gd` | Parts 0 to 3: building by controller, every catalog thing, physics panel, crosshair |
 | `tests/test_arm.gd` | Parts 0 to 3: arm against the CAD, sitting and stacking, sorting and cameras, levers and crane |

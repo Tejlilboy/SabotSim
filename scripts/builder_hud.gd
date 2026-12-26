@@ -2,18 +2,20 @@ class_name BuilderHud
 extends CanvasLayer
 ## What build mode shows: groups on top, the thing in the hand at the bottom, and the buttons at the side.
 
-const KEYS := [["A", "Put down, take", "Left click"], ["Y", "Copy", "C"], ["X", "Delete", "X"], ["LT RT", "Turn", "Q E"], ["LB RB", "Group", "Tab"], ["< >", "Next thing", "Wheel"], ["L3", "Link", "L"], ["R3", "Snap to grid", "G"], ["B", "Let go, leave", "Right click"]]
+const KEYS := [["A", "Put down, take", "Left click"], ["Y", "Copy", "C"], ["X", "Delete", "X"], ["LT RT", "Turn", "Q E"], ["< >", "All parts", "Tab"], ["LB RB", "Next group", ""], ["", "Next part", "Wheel"], ["L3", "Link", "L"], ["R3", "Snap to grid", "G"], ["B", "Let go, leave", "Right click"]]
 var builder: Builder
+var grid := PartsGrid.new()
 var _c := Control.new()
 var font: Font = load("res://fonts/ChakraPetch.ttf")
 
-func _ready() -> void: hide(); _c.mouse_filter = Control.MOUSE_FILTER_IGNORE; add_child(_c); _c.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT); _c.draw.connect(_draw)
+func _ready() -> void: hide(); _c.mouse_filter = Control.MOUSE_FILTER_IGNORE; add_child(_c); _c.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT); _c.draw.connect(_draw); grid.builder = builder; add_child(grid)
 func _process(_dt: float) -> void: if visible: _c.queue_redraw()
 
 func _text(at: Vector2, t: String, size: int, color: Color, align := HORIZONTAL_ALIGNMENT_LEFT, w := -1.0) -> void: _c.draw_string(font, at, t, align, w, size, color)
 func _card(r: Rect2, line: Color) -> void: _c.draw_rect(r, SabotHud.PAPER); _c.draw_rect(Rect2(r.position, Vector2(r.size.x, 3)), line)
 
 func _draw() -> void:
+	if grid.visible: return
 	var b := builder; var s := _c.size; var ink := SabotHud.INK
 	# groups
 	var names := Catalog.groups(); var w := 150.0; var x := s.x / 2 - w * names.size() / 2
@@ -21,13 +23,9 @@ func _draw() -> void:
 	for i in names.size():
 		if i == b.group: _c.draw_rect(Rect2(x + i * w, 19, w, 43), SabotHud.RED)
 		_text(Vector2(x + i * w, 47), names[i], 20, Color.WHITE if i == b.group else ink, HORIZONTAL_ALIGNMENT_CENTER, w)
-	# the thing in the hand, with its neighbours in the list
-	var all := ["Empty hand"] + b.list().map(func(t: Array) -> String: return t[1]); var r := Rect2(s.x / 2 - 370, s.y - 104, 740, 80); _card(r, SabotHud.RED)
-	for d: int in [-1, 0, 1]:
-		var t: String = all[posmod(b.pick + d, all.size())]
-		if d == 0 and b._moving: t = "Moving: " + Catalog.title(b._moving.id)
-		_text(r.position + Vector2(20 + (d + 1) * 235, 47), t, 26 if d == 0 else 18, ink if d == 0 else Color(ink, 0.5), HORIZONTAL_ALIGNMENT_CENTER, 230)
-	_text(r.position + Vector2(20, 47), "<", 24, SabotHud.RED); _text(r.position + Vector2(706, 47), ">", 24, SabotHud.RED)
+	# the thing in the hand
+	var r := Rect2(s.x / 2 - 370, s.y - 104, 740, 80); _card(r, SabotHud.RED); var t: String = "Moving: " + Catalog.title(b._moving.id) if b._moving else (Catalog.title(b.holding()) if b.holding() else "Empty hand")
+	_text(r.position + Vector2(20, 47), t, 26, ink, HORIZONTAL_ALIGNMENT_CENTER, 700); _text(r.position + Vector2(20, 45), "<  >  All parts", 17, SabotHud.RED)
 	var below := "Point at something you built to take it" if not b.holding() else ("Snaps to the grid" if b.snap else "Free placing")
 	if not b.holding() and b._over: below = Catalog.title(b._over.id) + (", linked" if b._over.links else "")
 	_text(r.position + Vector2(20, 70), below, 15, Color(ink, 0.7), HORIZONTAL_ALIGNMENT_CENTER, 700)
