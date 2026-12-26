@@ -16,7 +16,7 @@ func _go() -> void:
 	for i in 5:
 		if only and int(only[0]) != i: continue
 		await [_stacks.bind(0), _stacks.bind(2), _breaking, _machines, _crowd][i].call()
-	yard.player._click.stop(); await ticks(40); HitSounds.silence(); await ticks(40)
+	yard.player.quiet(); await ticks(40); HitSounds.silence(); await ticks(40)
 	yard.queue_free(); await ticks(5)
 	quit(1 if failed else 0)
 
@@ -47,7 +47,7 @@ func _stacks(pull: int) -> void:
 
 func _shoot(at: Vector3, from: Vector3, heavy := false) -> void:
 	yard.player.gun.heavy = heavy
-	yard.player.gun.launch(from, (at - from).normalized() * 450.0); await ticks(25)
+	yard.player.gun.launch(from, (at - from).normalized() * yard.player.gun.speed()); await ticks(25)
 	yard.player.gun.heavy = false
 
 func _breaking() -> void:

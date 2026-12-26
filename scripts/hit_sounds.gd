@@ -15,12 +15,12 @@ static func play(from: Node, material: String, at: Vector3, speed: float, breaki
 	var root := from.get_tree().root
 	_pool = _pool.filter(func(p: Variant) -> bool: return is_instance_valid(p))
 	if _pool.size() < VOICES:
-		var n := AudioStreamPlayer3D.new(); n.unit_size = 14.0; root.add_child(n); _pool.append(n)
+		var n := AudioStreamPlayer3D.new(); n.unit_size = 14.0; n.bus = "Impacts"; root.add_child(n); _pool.append(n)
 	_next = (_next + 1) % _pool.size()
 	var p: AudioStreamPlayer3D = _pool[_next]
 	var name: String = m.break_sound if breaking and m.has("break_sound") else m.sound
 	p.stream = load("res://sounds/%s_%d.wav" % [name, randi_range(1, 2)])
-	p.volume_db = m.loud + clampf(linear_to_db(speed / 40.0), -22.0, 6.0) + (8.0 if breaking else 0.0)
+	p.volume_db = m.loud + clampf(linear_to_db(speed / 25.0), -22.0, 6.0) + (8.0 if breaking else 0.0)
 	p.pitch_scale = randf_range(0.9, 1.1); p.global_position = at; p.play()
 
 static func silence() -> void:

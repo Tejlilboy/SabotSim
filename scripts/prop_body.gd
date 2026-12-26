@@ -9,6 +9,8 @@ var broken := false
 signal smashed
 var _break_at := INF
 var _tick := 0
+var _air := 0.0       # air drag per unit travelled. Cups and foam weigh so little that air stops them quickly
+var _air_spin := 0.0
 static var _count := 0
 
 func setup(k: String, d: Dictionary, p: Dictionary) -> void:
@@ -19,6 +21,7 @@ func setup(k: String, d: Dictionary, p: Dictionary) -> void:
 	if d.shape == "ball": angular_damp = 0.4
 	var mi := MeshInstance3D.new(); mi.mesh = p.mesh; mi.material_override = p.look; add_child(mi)
 	if k in ["foam_brick", "foam_plank", "tile", "crate"]: _count += 1; mi.material_override = Props.shade(k, (_count * 7) % 4)
+	_air = Props.air(d); _air_spin = _air * Props.height(k) * 0.2
 	for e: Array in p.extra:
 		var x := MeshInstance3D.new(); x.mesh = e[0]; var m := StandardMaterial3D.new(); m.albedo_color = e[1]; m.roughness = 0.6; x.material_override = m; add_child(x)
 	for s: Variant in p.shapes:
@@ -33,12 +36,16 @@ func setup(k: String, d: Dictionary, p: Dictionary) -> void:
 func _touched(other: Node) -> void:
 	var v := linear_velocity
 	if other is RigidBody3D: v -= (other as RigidBody3D).linear_velocity
-	if v.length() > 6.0: HitSounds.play(self, data.material, global_position, v.length())
+	if v.length() > 4.0: HitSounds.play(self, data.material, global_position, v.length())
 
 func hit_by_gel(at: Vector3, impulse: Vector3) -> void:
-	if impulse.length() >= _break_at: smash(at, impulse)
+	if _break_at < INF and impulse.length() >= float(data.breaks.get("shot", _break_at)): smash(at, impulse)
 
 func _integrate_forces(state: PhysicsDirectBodyState3D) -> void:
+	var v := state.linear_velocity; var speed := v.length()
+	if speed > 3.0: state.linear_velocity = v / (1.0 + _air * speed * state.step)
+	var w := state.angular_velocity; var turning := w.length()
+	if turning > 3.0: state.angular_velocity = w / (1.0 + _air_spin * turning * state.step)
 	if _break_at == INF or broken: return
 	_tick += 1
 	if _tick < 60: return   # settling after being placed does not count

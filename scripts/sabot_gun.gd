@@ -21,8 +21,7 @@ var _wait := 0.0
 var _feed := 1.0
 var _marks := []
 var _rng := RandomNumberGenerator.new()
-var _loop := AudioStreamPlayer3D.new()
-var _bang := AudioStreamPlayer3D.new()
+var sound := ShotSound.new()
 var _gel_mesh := SphereMesh.new()
 var _gel_mat := StandardMaterial3D.new()
 var _ball := SphereShape3D.new()
@@ -32,14 +31,11 @@ func setup(r: SabotRig) -> void:
 	_ball.radius = radius()
 	_gel_mesh.radius = radius(); _gel_mesh.height = radius() * 2.0; _gel_mesh.radial_segments = 10; _gel_mesh.rings = 5
 	_gel_mat.albedo_color = Color(0.16, 0.62, 0.86); _gel_mat.emission_enabled = true; _gel_mat.emission = Color(0.05, 0.3, 0.5); _gel_mat.roughness = 0.2
-	var w: AudioStreamWAV = load("res://sounds/flywheel_loop.wav").duplicate()
-	w.loop_mode = AudioStreamWAV.LOOP_FORWARD; w.loop_end = int(w.get_length() * w.mix_rate)
-	_loop.stream = w; _loop.unit_size = 14.0; _loop.volume_db = -60; add_child(_loop)
-	_bang.unit_size = 25.0; _bang.max_polyphony = 4; add_child(_bang)
+	add_child(sound)
 
 func radius() -> float: return t.gel.diameter_mm * 0.005
 func mass() -> float: return t.gel.mass_g * 0.001 * (t.gel.heavy_factor if heavy else 1.0)
-func speed() -> float: return t.gel.muzzle_speed_m_s * 10.0
+func speed() -> float: return (t.gel.heavy_speed_m_s if heavy else t.gel.muzzle_speed_m_s) * 10.0
 func drag() -> float: return Ballistics.drag(t.gel.diameter_mm, t.gel.mass_g * (t.gel.heavy_factor if heavy else 1.0), t.gel.drag_cd)
 func ready_to_fire() -> bool: return wheels >= 0.98 and shots > 0 and reloading <= 0.0
 
@@ -53,12 +49,7 @@ func clear() -> void:
 
 ## Once per physics tick, after the robot is posed.
 func tick(dt: float, spin: bool, fire: bool) -> void:
-	var was := wheels
 	wheels = move_toward(wheels, 1.0 if spin else 0.0, dt / (t.gun.spin_up_s if spin else t.gun.spin_down_s))
-	if wheels > 0.0:
-		if was == 0.0: _loop.play()
-		_loop.pitch_scale = 0.35 + 0.65 * wheels; _loop.volume_db = linear_to_db(0.02 + 0.35 * wheels)
-	elif was > 0.0: _loop.stop()
 	if reloading > 0.0:
 		reloading -= dt
 		if reloading <= 0.0: shots = int(t.gel.magazine)
@@ -69,8 +60,6 @@ func tick(dt: float, spin: bool, fire: bool) -> void:
 	rig.set_feed(sin(PI * _feed))
 	rig.spin_wheels(wheels * 60.0 * dt)
 	kick *= exp(-dt * 11.0)
-	var m := rig.node("muzzle").global_position
-	_loop.global_position = m; _bang.global_position = m
 	_fly(dt)
 
 func _fire() -> void:
@@ -80,7 +69,7 @@ func _fire() -> void:
 	dir = dir.rotated(m.basis.x.normalized(), deg_to_rad(_rng.randfn(0, t.gel.spread_deg * 0.5))).rotated(m.basis.y.normalized(), deg_to_rad(_rng.randfn(0, t.gel.spread_deg * 0.5)))
 	launch(m.origin, dir * speed() * (1.0 + _rng.randfn(0, t.gel.speed_variation * 0.5)))
 	kick = t.gun.kick_units * (1.8 if heavy else 1.0)
-	_bang.stream = load("res://sounds/cannon_fire_%d.wav" % _rng.randi_range(1, 5)); _bang.pitch_scale = _rng.randf_range(0.94, 1.06) * (0.8 if heavy else 1.0); _bang.play()
+	sound.fire(heavy)
 	shot.emit()
 
 func launch(pos: Vector3, vel: Vector3) -> void:
@@ -119,20 +108,30 @@ func _sweep(g: Dictionary, move: Vector3) -> void:
 		if body is RigidBody3D: push = (body as RigidBody3D).linear_velocity
 		into -= -push.dot(hit.normal)
 		if into > t.gel.burst_speed_m_s * 10.0:
-			_shove(body, g.vel * g.mass, hit.point)
+			_shove(body, (g.vel - push) * g.mass, hit.point, g.mass)
 			_splat(g, hit); return
 		var v0: Vector3 = g.vel
 		g.vel = v0 + hit.normal * maxf(into, 0.0) * (1.0 + float(t.gel.bounce))
 		g.vel -= (g.vel - hit.normal * g.vel.dot(hit.normal)) * 0.12
-		_shove(body, (v0 - g.vel) * g.mass, hit.point)
+		_shove(body, (v0 - g.vel) * g.mass, hit.point, g.mass)
 		if g.vel.length() < 2.5 and hit.normal.y > 0.7: g.still = true; return
 		move = move.slide(hit.normal) * (1.0 - hit.frac)
 
-func _shove(body: Object, impulse: Vector3, at: Vector3) -> void:
-	if body is RigidBody3D:
+## Pushes what was hit. Two rules keep it believable:
+## the gel and the object can at most end up moving together, so a light cup never leaves faster than the gel pushes it;
+## and with softer gravity the world runs like slow motion, so the knock is slowed by the same amount. Without that things sail several times too far.
+func _shove(body: Object, impulse: Vector3, at: Vector3, kg: float) -> void:
+	if body is RigidBody3D and impulse != Vector3.ZERO:
 		var b := body as RigidBody3D
-		b.apply_impulse(impulse, at - b.global_position)
+		b.apply_impulse(impulse * _share(b, kg, impulse.normalized(), at) * sqrt(gravity / 98.1), at - b.global_position)
 	if body.has_method("hit_by_gel"): body.hit_by_gel(at, impulse)
+
+## How much of a gel's push an object can take, 0..1. Off-center hits spin it, which counts as being lighter.
+func _share(b: RigidBody3D, kg: float, dir: Vector3, at: Vector3) -> float:
+	var s := PhysicsServer3D.body_get_direct_state(b.get_rid())
+	if not s: return 1.0 / (1.0 + kg / b.mass)
+	var arm := at - s.transform * s.center_of_mass_local
+	return 1.0 / (1.0 + kg * (1.0 / b.mass + dir.dot((s.inverse_inertia_tensor * arm.cross(dir)).cross(arm))))
 
 func _cast(from: Vector3, move: Vector3) -> Dictionary:
 	var space := get_world_3d().direct_space_state
@@ -193,7 +192,7 @@ func _splat(g: Dictionary, hit: Dictionary) -> void:
 	var bit := SphereMesh.new(); bit.radius = 0.022; bit.height = 0.044; bit.radial_segments = 6; bit.rings = 3; bit.material = _gel_mat; p.mesh = bit
 	p.direction = n; p.spread = 65; p.initial_velocity_min = 3; p.initial_velocity_max = 11; p.gravity = Vector3.DOWN * gravity
 	add_child(p); p.global_position = hit.point + n * 0.03; p.emitting = true
-	var a := AudioStreamPlayer3D.new(); a.unit_size = 16.0; add_child(a); a.global_position = hit.point
+	var a := AudioStreamPlayer3D.new(); a.unit_size = 16.0; a.bus = "Impacts"; add_child(a); a.global_position = hit.point
 	var kind: String = hit.collider.get_meta("kind", "")
 	a.stream = load("res://sounds/cup_hit_%d.wav" % _rng.randi_range(1, 3)) if kind in ["paper_cup", "red_cup", "carton"] else load("res://sounds/gel_splat_%d.wav" % _rng.randi_range(1, 3))
 	a.pitch_scale = _rng.randf_range(0.92, 1.08); a.play()

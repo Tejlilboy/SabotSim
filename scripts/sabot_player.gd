@@ -35,11 +35,14 @@ var _fire_at := Vector3.ZERO
 var _mouse := Vector2.ZERO
 var _aim_speed := 0.0
 var _click := AudioStreamPlayer.new()
+var noises: RobotSound
 
 func _ready() -> void:
+	Sound.setup(); noises = RobotSound.new()
 	add_child(rig); rig.load_skin(skin); rig.set_attachment(false)
 	gait = SabotGait.new(rig.rig)
 	add_child(gun); gun.setup(rig)
+	add_child(noises); gun.shot.connect(noises.shot)
 	gun.shot.connect(func() -> void: Input.start_joy_vibration(0, 0.3, 0.9, 0.12))
 	_pose_robot()
 	add_child(body); body.setup(rig, gait)
@@ -47,7 +50,7 @@ func _ready() -> void:
 	inset_view.msaa_3d = Viewport.MSAA_4X; inset_view.size = Vector2i(400, 225); inset_view.render_target_update_mode = SubViewport.UPDATE_ALWAYS
 	inset_cam.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
 	inset_view.add_child(inset_cam); add_child(inset_view); inset_cam.make_current()
-	_click.stream = load("res://sounds/mode_switch.wav"); _click.volume_db = -10; add_child(_click)
+	_click.stream = load("res://sounds/mode_switch.wav"); _click.volume_db = -10; _click.bus = "Interface"; add_child(_click)
 
 func place(p: Vector3, heading: float) -> void:
 	gait._y = p.y; gait.reset(p, heading)
@@ -87,6 +90,10 @@ func _physics_process(dt: float) -> void:
 	rig.set_gun(aim)
 	_pose_robot(); body.follow()
 	gun.tick(dt, mode == Mode.FIRE and spin, mode == Mode.FIRE and fire and not gait.is_walking())
+	noises.global_position = rig.body.global_position; noises.wheels(gun.wheels, dt); noises.legs(gait, rig, dt); Sound.tick(dt)
+
+## For tests and for leaving: stops every sound he is making.
+func quiet() -> void: _click.stop(); noises.silence(); gun.sound.silence()
 
 func _unhandled_input(e: InputEvent) -> void:
 	if e is InputEventMouseMotion and mode == Mode.FIRE and not free_cam and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:

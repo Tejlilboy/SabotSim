@@ -3,7 +3,8 @@ extends RefCounted
 ## Every loose object in one table. Add a line here and it exists.
 ## size in units (1 = 10 cm), mass in kg. com = how far the center of mass sits above the middle.
 ## Shapes: box [x, y, z], cup [top r, bottom r, height] (hollow, open below), can [r, height], ball [r], bottle [r, height].
-## breaks = {"at": impulse that breaks it, "into": [x, y, z] pieces}. A gel carries about 0.1, a heavy round 2.
+## breaks = {"at": impulse that breaks it, "into": [x, y, z] pieces}. A gel carries about 0.1, a heavy round 0.9.
+## "shot" = a different limit for being shot.
 
 const MATERIALS := {
 	"paper":   {"friction": 0.45, "bounce": 0.15, "sound": "cup_hit", "loud": -8.0},
@@ -29,7 +30,7 @@ const TABLE := {
 	"carton":      {"shape": "box", "size": [1.4, 1.1, 1.4], "mass": 0.120, "material": "paper", "color": Color(0.60, 0.47, 0.32)},
 	"bottle":      {"shape": "bottle", "size": [0.32, 1.5], "mass": 0.030, "material": "glass", "com": -0.2, "color": Color(0.30, 0.52, 0.40), "breaks": {"at": 0.05, "into": [2, 3, 2]}},
 	"tile":        {"shape": "box", "size": [1.0, 1.0, 0.2], "mass": 0.060, "material": "plaster", "color": Color(0.80, 0.79, 0.76), "breaks": {"at": 0.06, "into": [3, 3, 1]}},
-	"crate":       {"shape": "box", "size": [1.2, 1.2, 1.2], "mass": 0.200, "material": "wood", "color": Color(0.58, 0.44, 0.28), "breaks": {"at": 1.2, "into": [2, 2, 2]}},
+	"crate":       {"shape": "box", "size": [1.2, 1.2, 1.2], "mass": 0.200, "material": "wood", "color": Color(0.58, 0.44, 0.28), "breaks": {"at": 1.2, "shot": 0.5, "into": [2, 2, 2]}},
 }
 const WORLD := 1    # collision layers: things he walks on
 const LOOSE := 2    # things he pushes
@@ -48,6 +49,16 @@ static func shade(kind: String, step: int) -> Material:
 	if not _cache.has(key):
 		var m: StandardMaterial3D = parts(kind).look.duplicate(); m.albedo_color = m.albedo_color.darkened(step * 0.09); _cache[key] = m
 	return _cache[key]
+
+## Air drag per unit travelled, from the average side area and the mass. Air 1.2 kg/m3, drag coefficient about 0.9.
+static func air(d: Dictionary) -> float:
+	var s: Array = d.size; var area := 0.0      # square units, 1 = 0.01 m2
+	match d.shape:
+		"box": area = (s[0] * s[1] + s[1] * s[2] + s[0] * s[2]) / 2.0
+		"ball": area = PI * s[0] * s[0] * 0.55
+		"cup": area = (s[0] + s[1]) * s[2]
+		_: area = 2.0 * s[0] * s[-1]
+	return 0.5 * 1.2 * 0.9 * area * 0.01 / float(d.mass) * 0.1
 
 static func height(kind: String) -> float:
 	var d: Dictionary = TABLE[kind]

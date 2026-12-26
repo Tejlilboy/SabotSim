@@ -26,7 +26,7 @@ Tejwant does the hardware and the direction. You write the code. Explain what ch
 | `tests/test_gait.gd` | Checks the walking rules in 24 directions plus random reversals. Run after touching the gait |
 | `scenes/sandbox.tscn`, `scripts/sandbox.gd` | **The game.** `Sandbox.ZONES` is the list of zones: one line adds one to the map, fast travel and resets |
 | `scripts/zone.gd`, `scripts/zones/` | Base for zones (building blocks, objects, reset, status line, A button) and the zones themselves |
-| `scripts/game_menu.gd`, `scores.gd` | Pause menu; best results in `user://scores.json` |
+| `scripts/game_menu.gd`, `scores.gd` | Pause menu with its own controller handling (Godot does not link A to "press"), sound page; best results in `user://scores.json` |
 | `scenes/yard_test.tscn` | The older test yard. Several tests still drive it |
 | `scripts/sabot_body.gd` | His colliders, plus ground heights and wall distances for the gait |
 | `scripts/sabot_player.gd` | Driver input, walk and fire modes, chase and Sense cameras |
@@ -39,10 +39,12 @@ Tejwant does the hardware and the direction. You write the code. Explain what ch
 | `tests/run_all.sh` | Runs every test side by side, under a minute. Run after any change |
 | `tests/test_aim.gd`, `test_gun.gd` | Fire stance rules; gels, marker accuracy and firing rules |
 | `tests/test_zones.gd` | Scoring, rebuilding stacks, and a driver that walks the whole course |
+| `tests/test_menu.gd` | Drives the menu with controller events, sound settings, how far shot objects fly |
 | `tests/test_physics.gd` | Stacks, breaking, joints, 500 objects |
 | `tests/test_terrain.gd`, `test_yard.gd` | Walking rules on ramps, stairs, rubble, gaps, walls and ledges; the real yard with physics |
 | `tests/test_rig.gd` | Run after touching the rig: `godot --headless --path . -s tests/test_rig.gd` |
-| `sounds/` | Cannon (5 variations), flywheel loop, steps, splats, hits |
+| `scripts/sound.gd`, `shot_sound.gd`, `robot_sound.gd` | Sound settings and channels, the layered shot, motors, steps and servos |
+| `sounds/` | Shot layers, motors, servos, steps, splats, hits, menu |
 | `reference/look_1..3.png` | The approved layout and HUD. The robot in them is a stand-in, and the white world is replaced by the styles below |
 | `reference/style_pencil.png`, `style_grey.png`, `style_dark.png` | The approved world styles |
 | `reference/walking_code_from_render.py` | The gait he liked, in Python. `gait.gd` already replaces it. Kept for reference |
@@ -126,6 +128,8 @@ Provide a sandbox reset in the pause menu and on D-pad left.
 - Gravity plus air drag (sphere, Cd about 0.47). Drag matters: it slows quickly.
 - At this speed gel tunnels through colliders. Step it yourself with a swept sphere cast, then apply the impulse to what it hits.
 - Hard hits burst with a splat and a mark. Weak hits bounce.
+- **Knockback** (`SabotGun._shove`): he saw things fly off "at mach 50". A gel and what it hits can at most end up moving together, the knock is slowed by the square root of the gravity share (soft gravity is slow motion, so speeds must match it), and light objects have air drag (`Props.air`). `test_menu.gd` checks that shots send things about as far in Floaty as at true gravity.
+- The heavy round is 20 times the mass at 20 m/s.
 - A gel carries very little momentum, so knockables must be light: paper cups about 3 g, foam blocks about 5 g. Add a "heavy round" toggle for fun.
 
 ## Attachments (Settings: Cannon / Gripper arm)
@@ -205,14 +209,15 @@ Build it from reusable pieces, one scene per object, so adding more later is qui
 - Photo mode: pause, free camera, save a clean PNG
 - Settings: attachment, skin, world style, HUD variant and layout, sound volume, aim arc, heavy round, real or arcade feel (real is the default)
 
-## Audio rework: planned, revisit when Tejwant asks
+## Audio
 
-His verdict on v0.4: firing "sounds like somebody hitting a bass drum", and the motor spinning gets annoying fast. He wants a punchy, howitzer-like shot. Proposed to him, he said to keep it for later:
+His verdict on v0.4: firing "sounds like somebody hitting a bass drum", and the motor spinning gets annoying fast. He wants a punchy, howitzer-like shot. Reworked in v0.7, waiting for his verdict:
 
-- **Shot in layers:** short sharp crack, gritty boom that drops in pitch, piston and breech clunk, 2 to 3 second rumbling tail. Vary each shot, duck other sounds briefly, and share one tail in rapid fire.
-- **Motors:** clear spin-up whine, then a quiet low hum when ready, a small dip on each shot, soft wind-down.
-- **Three shot sounds to switch between in the game:** Field howitzer (suggested default), Tank gun, Scaled-down howitzer. Generated from scratch, or free recordings if those do not sound real enough.
-- **Settings:** separate volumes for master, cannon, motors, impacts, footsteps and servos, interface. He wants many audio aspects adjustable one by one.
+- **Shot in layers** (`shot_sound.gd`): crack, boom, breech clunk, 1 to 3 second rumble, with random takes. Other sounds dip briefly, and rapid fire shares one rumble. Noise leads the boom: a clean low tone is what sounded like a drum.
+- **Three shots** in `ShotSound.STYLES`: Field howitzer (default), Tank gun, Scaled-down howitzer. All made by `source/sounds/make_cannon.py`, which holds their numbers in one table. If they do not sound real enough, the next step is free recordings.
+- **Motors** (`robot_sound.gd`): whine while spinning up, then a very quiet hum, a small dip on each shot. Footsteps and leg servos live there too.
+- **Settings** (`sound.gd`): one table makes the sliders, saved values (`user://sound.json`) and channels. He wants many audio aspects adjustable one by one.
+- `cannon_fire_*.wav`, `flywheel_loop.wav` and `servo_move.wav` are the old sounds, no longer used.
 
 Claude cannot hear the result, so he judges every sound.
 

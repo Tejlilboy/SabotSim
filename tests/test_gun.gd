@@ -88,6 +88,6 @@ func _go() -> void:
 			if not p.rig.angles[l].ok: reach += 1
 			if not p.gait.air[l] and not was[l]: slide = maxf(slide, old[l].distance_to(p.gait.feet[l]))
 	check(p.gait.pos.distance_to(at) > 2.0 and reach == 0 and slide < 0.0001, "walks off after a twisted shot: %.1f units, %d joint limits, slide %.4f" % [p.gait.pos.distance_to(at), reach, slide])
-	p._click.stop(); await ticks(30)
+	p.quiet(); await ticks(30)
 	yard.queue_free(); await ticks(5)
 	quit(1 if failed else 0)

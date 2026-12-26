@@ -10,13 +10,13 @@ func ticks(n: int) -> void:
 	for i in n: await physics_frame
 
 func _go() -> void:
-	Scores.keep = false
+	Scores.keep = false; Sound.keep = false
 	var only := OS.get_cmdline_user_args()
 	game = load("res://scenes/sandbox.tscn").instantiate(); root.add_child(game); game.hands_off(); await ticks(10)
 	for i in 5:
 		if only and int(only[0]) != i: continue
 		await [_still, _course.bind("real"), _course.bind("arcade"), _range, _knock].map(func(c: Callable) -> Callable: return c)[i].call()
-	HitSounds.silence(); game.player._click.stop(); await ticks(40)
+	HitSounds.silence(); game.player.quiet(); await ticks(40)
 	game.queue_free(); await ticks(5)
 	quit(1 if failed else 0)
 
@@ -64,7 +64,7 @@ func _course(feel: String) -> void:
 	p.stick = Vector2.ZERO; p.turn = 0.0
 
 func _shoot(at: Vector3, from: Vector3) -> void:
-	game.player.gun.launch(from, (at - from).normalized() * 450.0); await ticks(20)
+	game.player.gun.launch(from, (at - from).normalized() * game.player.gun.speed()); await ticks(20)
 
 func _range() -> void:
 	var z: RangeZone = game.zones[0]; var boards := z.get_children().filter(func(n: Node) -> bool: return n is ScoreBoard)
