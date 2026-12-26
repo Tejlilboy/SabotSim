@@ -59,10 +59,10 @@ func _part(f: Callable, preset: int) -> Part:
 
 func _process(dt: float) -> void:
 	var s := get_viewport().get_visible_rect().size
-	_inset_w = lerpf(_inset_w, 0.30 if p.mode == SabotPlayer.Mode.FIRE else 0.25, 1.0 - exp(-dt * 8.0))
+	_inset_w = lerpf(_inset_w, 0.25 if p.mode == SabotPlayer.Mode.WALK else 0.30, 1.0 - exp(-dt * 8.0))
 	var w := s.x * _inset_w; var h := w * 9.0 / 16.0
 	_inset.position = Vector2((s.x - w) / 2, s.y - h - 24); _inset.size = Vector2(w, h)
-	_panel.position = Vector2(28, s.y - 24 - 166); _panel.size = Vector2(292, 166)
+	_panel.position = Vector2(28, s.y - 24 - 166); _panel.size = Vector2(372 if p.mode == SabotPlayer.Mode.ARM else 292, 166)
 	_dial.position = Vector2(s.x - 28 - 280, s.y - 24 - 294); _dial.size = Vector2(280, 294)
 	var dial := Vector2i((Vector2(264, 236) * get_viewport().get_screen_transform().get_scale()).round())
 	if _top.size != dial: _top.size = dial
@@ -70,7 +70,7 @@ func _process(dt: float) -> void:
 	_compass.position = Vector2(s.x / 2 - 310, 10); _compass.size = Vector2(620, 64)
 	# render the inset at the size it is really shown, so it stays sharp
 	# only for the size it ends at: a new size means new picture memory, so never on every frame of the growing
-	var end := s.x * (0.30 if p.mode == SabotPlayer.Mode.FIRE else 0.25)
+	var end := s.x * (0.25 if p.mode == SabotPlayer.Mode.WALK else 0.30)
 	var real := Vector2i((Vector2(end, end * 9.0 / 16.0) * get_viewport().get_screen_transform().get_scale()).round())
 	real -= Vector2i(real.x % 8, 0)
 	if (p.inset_view.size - real).length() > 6: p.inset_view.size = real
@@ -91,10 +91,11 @@ func _key(c: Control, at: Vector2, t: String, filled: bool) -> float:
 	return at.x + w + 10.0
 
 func _draw_mode(c: Control) -> void:
+	if p.mode == SabotPlayer.Mode.ARM or p.sit > 0.0: _draw_arm(c); return
 	var fire := p.mode == SabotPlayer.Mode.FIRE
 	_card(c, RED if fire else INK)
 	_text(c, Vector2(20, 48), "Fire" if fire else "Walk", 36, RED if fire else INK)
-	_text(c, Vector2(120, 48), ("Heavy  " if p.gun.heavy else "") + ("Reloading" if p.gun.reloading > 0 else "%d shots" % p.gun.shots), 19, INK, HORIZONTAL_ALIGNMENT_RIGHT, c.size.x - 140)
+	_text(c, Vector2(120, 48), "Gripper arm" if p.arm_fitted else ("Heavy  " if p.gun.heavy else "") + ("Reloading" if p.gun.reloading > 0 else "%d shots" % p.gun.shots), 19, INK, HORIZONTAL_ALIGNMENT_RIGHT, c.size.x - 140)
 	var v := p.gun.wheels if fire else p.gait.vel.length() / p.gait.top_speed()
 	_text(c, Vector2(20, 86), "Wheels" if fire else "Speed", 18)
 	var right := "%d%%" % roundi(v * 100)
@@ -104,14 +105,39 @@ func _draw_mode(c: Control) -> void:
 	var x := 20.0
 	if fire:
 		x = _key(c, Vector2(x, 110), "RT", true); _text(c, Vector2(x, 133), "Fire", 18); x += 48
-	x = _key(c, Vector2(x, 110), "LB", false); _text(c, Vector2(x, 133), "Walk" if fire else "Fire mode", 18)
+	x = _key(c, Vector2(x, 110), "LB", false); _text(c, Vector2(x, 133), "Walk" if fire else ("Arm mode" if p.arm_fitted else "Fire mode"), 18)
+
+func _draw_arm(c: Control) -> void:
+	_card(c, RED); var a := p.arm
+	_text(c, Vector2(20, 48), "Arm", 36, RED)
+	var doing := "Folding" if p.mode != SabotPlayer.Mode.ARM else ("Sitting down" if p.sit < 1.0 and not a.ready_to_work else ("Unfolding" if not a.ready_to_work else ""))
+	if not doing: doing = "Blocked" if a.blocked else ("Holding" if a.held else ("On the lever" if a.handle else "%.0f cm up" % maxf((a.grip().origin.y - p.gait._y) * 10.0, 0.0)))
+	_text(c, Vector2(110, 48), doing, 19, AMBER if a.blocked else INK, HORIZONTAL_ALIGNMENT_RIGHT, c.size.x - 130)
+	var open := a.claw / SabotArm.CLAW_OPEN
+	_text(c, Vector2(20, 86), "Claw", 18); _text(c, Vector2(200, 86), "%.1f cm" % (ArmIK.gap(a.claw) * 10.0), 18, INK, HORIZONTAL_ALIGNMENT_RIGHT, c.size.x - 220)
+	c.draw_rect(Rect2(88, 76, 112, 8), SOFT); c.draw_rect(Rect2(88, 76, 112 * open, 8), RED)
+	var x := _key(c, Vector2(20, 110), "RT", true); _text(c, Vector2(x, 133), "Close", 17); x = _key(c, Vector2(x + 52, 110), "LT", false); _text(c, Vector2(x, 133), "Open", 17)
+	x = _key(c, Vector2(x + 50, 110), "LB", false); _text(c, Vector2(x, 133), "Walk", 17)
+
+## Shows where the claw is over the ground: a line straight down and a ring where it lands.
+func _claw_marker(c: Control, cam: Camera3D, view: Vector2) -> void:
+	if p.mode != SabotPlayer.Mode.ARM or not p.arm.ready_to_work: return
+	var from := p.rig.node("grip_point").get_global_transform_interpolated().origin
+	var skip: Array[RID] = []; if p.arm.held: skip.append(p.arm.held.body.get_rid())
+	var hit := p.get_world_3d().direct_space_state.intersect_ray(PhysicsRayQueryParameters3D.create(from, from + Vector3.DOWN * 6.0, Props.WORLD | Props.LOOSE, skip))
+	if not hit or cam.is_position_behind(hit.position) or cam.is_position_behind(from): return
+	var k := c.size / view; if not Rect2(Vector2.ZERO, c.size).has_point(cam.unproject_position(hit.position) * k): return
+	var ring := PackedVector2Array()
+	for i in 25: ring.append(cam.unproject_position(hit.position + Vector3(cos(TAU * i / 24), 0.01, sin(TAU * i / 24)) * Vector3(0.14, 1, 0.14)) * k)
+	c.draw_line(cam.unproject_position(from) * k, cam.unproject_position(hit.position) * k, Color(WARM, 0.55), 1.5, true); c.draw_polyline(ring, WARM, 2.0, true)
 
 func _draw_inset(c: Control) -> void:
 	c.draw_texture_rect(p.inset_view.get_texture(), Rect2(Vector2.ZERO, c.size), false)
 	_marker(c, p.inset_cam, Vector2(p.inset_view.size), 0.7)
 	c.draw_rect(Rect2(Vector2.ZERO, c.size), RED if p.mode == SabotPlayer.Mode.FIRE else INK, false, 3.0)
-	var t := "Chase cam" if p.swapped else "Sense cam"
-	c.draw_rect(Rect2(2, 2, 152, 44), PAPER)
+	_claw_marker(c, p.inset_cam, Vector2(p.inset_view.size))
+	var t := "Chase cam" if p.swapped else ("Claw cam (sim only)" if p.arm_fitted else "Sense cam")
+	c.draw_rect(Rect2(2, 2, 62 + font.get_string_size(t, HORIZONTAL_ALIGNMENT_LEFT, -1, 18).x, 44), PAPER)
 	c.draw_arc(Vector2(26, 24), 13, 0, TAU, 32, INK, 2.0, true)
 	_text(c, Vector2(13, 30), "Y", 16, INK, HORIZONTAL_ALIGNMENT_CENTER, 26)
 	_text(c, Vector2(48, 30), t, 18)
@@ -135,7 +161,7 @@ func _draw_dial(c: Control) -> void:
 	var up := 0
 	for l: String in SabotGait.LEGS: if p.gait.air[l]: up += 1
 	var tw := p.gait.twist_deg()
-	_text(c, Vector2(20, 36), "Twist" if fire else "Feet", 19)
+	_text(c, Vector2(20, 36), "Twist" if fire else ("Sitting, legs off" if p.sit >= 1.0 else "Feet"), 19)
 	_text(c, Vector2(100, 36), ("%d° %s" % [roundi(absf(tw)), "left" if tw > 0 else "right"] if roundi(absf(tw)) > 0 else "0°") if fire else "%d down" % (4 - up), 19, INK, HORIZONTAL_ALIGNMENT_RIGHT, c.size.x - 120)
 	var pic := Rect2(8, 50, c.size.x - 16, c.size.y - 58)
 	var k := pic.size.y / 5.2; var o := pic.get_center()
@@ -215,7 +241,8 @@ func places_near() -> Array:
 	out.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return a.far < b.far)
 	return out
 
-func _marker_main(c: Control) -> void: _marker(c, p.cam, get_viewport().get_visible_rect().size, 1.0)
+func _marker_main(c: Control) -> void:
+	_marker(c, p.cam, get_viewport().get_visible_rect().size, 1.0); _claw_marker(c, p.cam, get_viewport().get_visible_rect().size)
 
 ## Landing marker: hollow while the wheels are not ready, solid when a shot would leave.
 func _marker(c: Control, cam: Camera3D, view: Vector2, size: float) -> void:

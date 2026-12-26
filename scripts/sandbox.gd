@@ -4,9 +4,10 @@ extends Node3D
 
 ## Add a line and the zone appears on the map, in fast travel and in the reset list.
 const ZONES := [
-	{"title": "Firing range", "short": "Range", "script": preload("res://scripts/zones/range_zone.gd"), "at": Vector3(0, 0, 0)},
-	{"title": "Knockdown yard", "short": "Yard", "script": preload("res://scripts/zones/knockdown_zone.gd"), "at": Vector3(-58, 0, 0)},
-	{"title": "Obstacle course", "short": "Course", "script": preload("res://scripts/zones/course_zone.gd"), "at": Vector3(42, 0, 0)},
+	{"title": "Firing range", "short": "Range", "script": preload("res://scripts/zones/range_zone.gd"), "at": Vector3(0, 0, 0), "area": Rect2(-21, -230, 45, 240)},
+	{"title": "Knockdown yard", "short": "Yard", "script": preload("res://scripts/zones/knockdown_zone.gd"), "at": Vector3(-58, 0, 0), "area": Rect2(-30, -30, 60, 40)},
+	{"title": "Obstacle course", "short": "Course", "script": preload("res://scripts/zones/course_zone.gd"), "at": Vector3(42, 0, 0), "area": Rect2(-6, -56, 28, 68), "mark": 7.5},
+	{"title": "Workshop", "short": "Workshop", "script": preload("res://scripts/zones/workshop_zone.gd"), "at": Vector3(0, 0, 34), "area": Rect2(-17, -16, 34, 26)},
 ]
 ## True small-scale gravity looks sped up on a robot this big on screen. Tejwant picked Floaty. Falls take 1/sqrt(share) as long.
 const GRAVITY := [["Floaty", 0.2], ["Soft", 0.4], ["True scale", 1.0]]
@@ -16,6 +17,7 @@ const CONTROLS := [
 	["Spin up the wheels", "RT half way", "Right click"], ["Fire", "RT all the way", "Left click or Enter"], ["Reload", "B", "T"], ["Heavy round", "Left stick click", "H"],
 	["Do what the screen offers", "A", "X"], ["Swap the two views", "Y", "Q"], ["Free camera", "Right stick click", "V"], ["Zoom", "D-pad up, down", "R, E"],
 	["Next zone", "RB", "Tab"], ["Put this zone back", "D-pad left", "Backspace"], ["Change gravity", "D-pad right", "G"], ["Real or arcade feel", "X", "F"],
+	["Swap cannon and gripper arm", "", "K"], ["Arm: swivel and reach", "Left stick", "W A S D"], ["Arm: height and hand tilt", "Right stick", "Arrow keys"], ["Claw: close, open", "RT, LT", "Left, right click"],
 	["Change skin", "", "C"], ["Aim arc", "", "L"], ["Full screen", "", "F11"], ["Menu", "Menu", "Esc"], ["This page", "View", "F1"],
 ]
 var player := SabotPlayer.new()
@@ -35,7 +37,7 @@ func _ready() -> void:
 		add_child(n); n.build(); zones.append(n)
 		n._sign(z.title, Vector3(0, 0.03, 6.5), 1.6).rotation = Vector3(-PI / 2, 0, 0)
 		for lamp: Vector3 in [Vector3(-10, 13, -8), Vector3(10, 13, -24)]: WorldLook.add_lamp(self, z.at + lamp)
-		hud.places.append({"name": z.short, "at": z.at + Vector3(7.5 if n is CourseZone else 0.0, 0, 0)})
+		hud.places.append({"name": z.short, "at": z.at + Vector3(z.get("mark", 0.0), 0, 0)})
 	zone = zones[0]
 	add_child(player); add_child(hud); hud.setup(player)
 	add_child(menu); menu.setup(self)
@@ -46,6 +48,8 @@ func apply_settings() -> void:
 	set_pull(clampi(Settings.value("pull"), 0, GRAVITY.size() - 1)); player.show_arc = Settings.on("arc")
 	player.feel = "arcade" if Settings.value("feel") == "arcade" else "real"; player.gait.set_feel(player.feel)
 	if SabotRig.SKINS.has(Settings.value("skin")) and Settings.value("skin") != player.skin: player.set_skin(Settings.value("skin"))
+	player.set_tool(Settings.value("tool") == "arm")
+	player.arm.said.connect(func(t: String) -> void: zone._pop(t, player.arm.grip().origin + Vector3(0, 0.9, 0)))
 	apply_screen()
 
 func apply_screen() -> void:
@@ -65,7 +69,7 @@ func set_style(id: String) -> void: WorldLook.use(id); menu.restyle()
 
 ## Stores the choices, also the ones made with buttons while driving.
 func remember() -> void:
-	for c: Array in [["style", WorldLook.now], ["skin", player.skin], ["arc", player.show_arc], ["feel", player.feel], ["pull", pull]]: Settings.change(c[0], c[1])
+	for c: Array in [["style", WorldLook.now], ["skin", player.skin], ["arc", player.show_arc], ["feel", player.feel], ["tool", "arm" if player.arm_fitted else "cannon"], ["pull", pull]]: Settings.change(c[0], c[1])
 	Settings.save()
 
 func _notification(what: int) -> void:
@@ -91,10 +95,11 @@ func set_pull(i: int) -> void:
 	PhysicsServer3D.area_set_param(get_world_3d().space, PhysicsServer3D.AREA_PARAM_GRAVITY, player.gun.gravity)
 
 func _physics_process(dt: float) -> void:
-	# the zone he is in: nearest middle line, sideways
+	# the zone he is in: nearest area
 	var best := INF
 	for i in zones.size():
-		var d := absf(player.gait.pos.x - (zones[i] as Zone).global_position.x - (7.5 if zones[i] is CourseZone else 0.0))
+		var a: Rect2 = ZONES[i].area; var p := zones[i].to_local(player.gait.pos) as Vector3; var q := Vector2(p.x, p.z)
+		var d := q.distance_to(q.clamp(a.position, a.end)) + (0.0 if zones[i] == zone else 0.5)
 		if d < best: best = d; zone = zones[i]
 	for z: Zone in zones: z.zone_tick(dt)
 

@@ -26,6 +26,13 @@ func setup(r: SabotRig, g: SabotGait) -> void:
 	gait.ceiling = overhead
 	follow()
 
+## The long cannon box goes away with the cannon.
+func fit(with_arm: bool) -> void:
+	(_hull.get_child(1) as CollisionShape3D).set_deferred("disabled", with_arm)
+	if with_arm and _shapes.size() == 2: _cannon = _shapes.pop_back()
+	elif not with_arm and _shapes.size() == 1: _shapes.append(_cannon)
+var _cannon := []
+
 func _body() -> AnimatableBody3D:
 	var b := AnimatableBody3D.new()
 	b.sync_to_physics = false; b.top_level = true

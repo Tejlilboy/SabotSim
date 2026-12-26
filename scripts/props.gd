@@ -27,6 +27,11 @@ const TABLE := {
 	"domino":      {"shape": "box", "size": [0.5, 1.0, 0.16], "mass": 0.008, "material": "wood", "color": Color(0.80, 0.79, 0.75)},
 	"empty_can":   {"shape": "can", "size": [0.33, 1.2], "mass": 0.014, "material": "tin", "color": Color(0.62, 0.65, 0.68)},
 	"steel_ball":  {"shape": "ball", "size": [0.25], "mass": 0.510, "material": "steel", "color": Color(0.55, 0.57, 0.60)},
+	# small enough for the claw, which opens 2.8 cm
+	"small_cup":   {"shape": "cup", "size": [0.09, 0.12, 0.30], "mass": 0.002, "material": "paper", "color": Color(0.86, 0.85, 0.80)},
+	"red_cube":    {"shape": "box", "size": [0.24, 0.24, 0.24], "mass": 0.008, "material": "wood", "color": Color(0.72, 0.22, 0.20)},
+	"white_cube":  {"shape": "box", "size": [0.24, 0.24, 0.24], "mass": 0.008, "material": "wood", "color": Color(0.86, 0.85, 0.80)},
+	"steel_crate": {"shape": "box", "size": [0.8, 0.8, 0.8], "mass": 0.300, "material": "steel", "color": Color(0.50, 0.53, 0.57)},
 	"carton":      {"shape": "box", "size": [1.4, 1.1, 1.4], "mass": 0.120, "material": "paper", "color": Color(0.60, 0.47, 0.32)},
 	"bottle":      {"shape": "bottle", "size": [0.32, 1.5], "mass": 0.030, "material": "glass", "com": -0.2, "color": Color(0.30, 0.52, 0.40), "breaks": {"at": 0.05, "into": [2, 3, 2]}},
 	"tile":        {"shape": "box", "size": [1.0, 1.0, 0.2], "mass": 0.060, "material": "plaster", "color": Color(0.80, 0.79, 0.76), "breaks": {"at": 0.06, "into": [3, 3, 1]}},

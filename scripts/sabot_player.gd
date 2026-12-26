@@ -2,13 +2,18 @@ class_name SabotPlayer
 extends Node3D
 ## Sabot with a driver: input, walk and fire modes, both cameras.
 
-enum Mode { WALK, FIRE }
+enum Mode { WALK, FIRE, ARM }
+const SIT := 0.40          # units the body sinks before the arm works
 const AIM_LOW := -12.0     # degrees. The gun does 0..25, the body leans for the rest
 const AIM_HIGH := 44.0
 var rig := SabotRig.new()
 var gait: SabotGait
 var body := SabotBody.new()
 var gun := SabotGun.new()
+var arm := SabotArm.new()
+var arm_fitted := false    ## which tool is on the mount
+var sit := 0.0             ## 0 standing, 1 sitting with the leg servos off
+var squeeze := 0.0         ## claw: +1 closes, -1 opens
 var cam := Camera3D.new()          ## main view
 var inset_view := SubViewport.new()
 var inset_cam := Camera3D.new()
@@ -29,6 +34,8 @@ var cam_yaw := 0.0
 var cam_tilt := 0.32
 var dist := 11.0
 var _orbit := Vector2.ZERO
+var _arm_view := 0.0
+var _can_sink := true
 var _fire_view := 0.0      # 0 walk camera, 1 behind the gun
 var _fire_look := Basis.IDENTITY
 var _fire_at := Vector3.ZERO
@@ -46,6 +53,7 @@ func _ready() -> void:
 	gun.shot.connect(func() -> void: if Settings.on("rumble"): Input.start_joy_vibration(0, 0.3, 0.9, 0.12))
 	_pose_robot()
 	add_child(body); body.setup(rig, gait)
+	add_child(arm); arm.setup(rig, body._hull); arm.grabbed.connect(func() -> void: HitSounds.play(self, "wood", arm.grip().origin, 12.0); if Settings.on("rumble"): Input.start_joy_vibration(0, 0.25, 0.0, 0.08))
 	cam.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF; add_child(cam); cam.make_current()
 	inset_view.msaa_3d = Viewport.MSAA_4X; inset_view.size = Vector2i(400, 225); inset_view.render_target_update_mode = SubViewport.UPDATE_ALWAYS
 	inset_cam.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
@@ -55,19 +63,27 @@ func _ready() -> void:
 
 func place(p: Vector3, heading: float) -> void:
 	gait._y = p.y; gait.reset(p, heading)
-	mode = Mode.WALK; aim = 0.0; cam_yaw = heading
+	mode = Mode.WALK; aim = 0.0; cam_yaw = heading; sit = 0.0; arm.drop(); arm.stow()
 	rig.set_gun(0.0); _pose_robot(); body.follow(); rig.reset_physics_interpolation()
 
 func set_skin(s: String) -> void:
-	skin = s; rig.load_skin(s); rig.set_attachment(false); rig.set_gun(clampf(aim, 0, 25)); _pose_robot(); rig.reset_physics_interpolation()
+	skin = s; rig.load_skin(s); rig.set_attachment(arm_fitted); rig.set_gun(clampf(aim, 0, 25)); _pose_robot(); rig.reset_physics_interpolation()
+
+## Swaps cannon and gripper arm. They share one mount, so only one is ever on.
+func set_tool(with_arm: bool) -> void:
+	if with_arm == arm_fitted: return
+	if mode != Mode.WALK or sit > 0.0: place(gait.pos, gait.yaw)
+	arm_fitted = with_arm; rig.set_attachment(with_arm); arm.fit(with_arm); body.fit(with_arm); _click.play()
 
 func toggle_mode() -> void:
-	mode = Mode.FIRE if mode == Mode.WALK else Mode.WALK
+	mode = (Mode.ARM if arm_fitted else Mode.FIRE) if mode == Mode.WALK else Mode.WALK
+	_can_sink = true
 	aim = 0.0; _mouse = Vector2.ZERO; _click.play()
 
 func _pose_robot() -> void:
-	rig.body.global_transform = gait.body_transform() * Transform3D(Basis(Vector3.RIGHT, gun.kick * 0.22), Vector3(0, 0, gun.kick))
+	rig.body.global_transform = Transform3D(Basis.IDENTITY, Vector3.DOWN * SIT * smoothstep(0.0, 1.0, sit)) * gait.body_transform() * Transform3D(Basis(Vector3.RIGHT, gun.kick * 0.22), Vector3(0, 0, gun.kick))
 	for l: String in SabotGait.LEGS: rig.set_foot(l, gait.feet[l])
+	if arm_fitted: arm.pose()
 
 func _physics_process(dt: float) -> void:
 	if mode == Mode.FIRE:
@@ -84,14 +100,31 @@ func _physics_process(dt: float) -> void:
 			if _mouse.y != 0.0:
 				var d := clampf(_mouse.y * 10.0 * dt, -60.0 * dt, 60.0 * dt); aim += d; _mouse.y -= d
 			aim = clampf(aim, AIM_LOW, AIM_HIGH)
+	elif mode == Mode.ARM:
+		if gait.is_walking(): gait.update(dt, Vector2.ZERO, 0.0)
+		elif not gait.is_square(): gait.aim(dt, 0.0, 0.0, true)
+		elif sit < 1.0 and _can_sink: _sink(dt)
+		elif not arm.ready_to_work: arm.unfold(dt)
+		else: arm.drive(Vector4(_fine(stick.x), _fine(stick.y), _fine(tilt), _fine(turn)), dt)
+	elif sit > 0.0 or not arm.home:       # fold the arm, then stand up, then walk
+		if not arm.home: arm.tuck(dt)
+		else: sit = maxf(sit - dt / 0.9, 0.0)
 	else:
 		aim = move_toward(aim, 0.0, 60.0 * dt)
 		if gait.is_walking() or gait.is_square(): gait.update(dt, stick, turn)
 		else: gait.aim(dt, 0.0, 0.0, true)     # bring the feet back under the hull first
 	rig.set_gun(aim)
 	_pose_robot(); body.follow()
+	if arm_fitted: arm.work_claw(squeeze if mode == Mode.ARM and arm.ready_to_work else 0.0, dt); arm.carry()
 	gun.tick(dt, mode == Mode.FIRE and spin, mode == Mode.FIRE and fire and not gait.is_walking())
-	noises.global_position = rig.body.global_position; noises.wheels(gun.wheels, dt); noises.legs(gait, rig, dt); Sound.tick(dt)
+	noises.global_position = rig.body.global_position; noises.wheels(gun.wheels, dt); noises.legs(gait, rig, dt, arm.speed if arm_fitted else 0.0); Sound.tick(dt)
+
+## Lowers the body over the standing feet. On rough ground he stops where a leg would run out of reach.
+func _sink(dt: float) -> void:
+	var was := sit; sit = minf(sit + dt / 0.9, 1.0); _pose_robot()
+	for l: String in SabotGait.LEGS: if not rig.angles[l].ok: sit = was; _can_sink = false; return
+
+static func _fine(v: float) -> float: return signf(v) * pow(absf(v), 1.5)
 
 ## For tests and for leaving: stops every sound he is making.
 func quiet() -> void: _click.stop(); noises.silence(); gun.sound.silence()
@@ -110,6 +143,7 @@ func _unhandled_input(e: InputEvent) -> void:
 	elif b == JOY_BUTTON_LEFT_STICK or k == KEY_H: gun.heavy = not gun.heavy
 	elif b == JOY_BUTTON_B or k == KEY_T: gun.reload()
 	elif k == KEY_C: set_skin("redwhite" if skin == "camo" else "camo")
+	elif k == KEY_K: set_tool(not arm_fitted)
 	elif k == KEY_L: show_arc = not show_arc
 
 static func aim_speed() -> float: return 0.4 + 1.2 * float(Settings.value("aim_speed"))
@@ -133,6 +167,8 @@ func read_input() -> void:
 	var captured := Input.mouse_mode == Input.MOUSE_MODE_CAPTURED
 	fire = pull > 0.85 or (captured and Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT)) or Input.is_physical_key_pressed(KEY_ENTER)
 	spin = fire or pull > 0.15 or (captured and Input.is_mouse_button_pressed(MOUSE_BUTTON_RIGHT))
+	squeeze = clampf(maxf(pull, float(captured and Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT))) - maxf(Input.get_joy_axis(0, JOY_AXIS_TRIGGER_LEFT), float(captured and Input.is_mouse_button_pressed(MOUSE_BUTTON_RIGHT))), -1.0, 1.0)
+	if absf(squeeze) < 0.08: squeeze = 0.0
 	_look = r
 
 var _look := Vector2.ZERO
@@ -150,7 +186,7 @@ func update_views(dt: float) -> void:
 	else: cam_yaw = lerp_angle(cam_yaw, gait.yaw, 1.0 - exp(-dt * 4.0))
 
 	var third := _third_person(dt)
-	var sense := rig.node("sense_cam").get_global_transform_interpolated().orthonormalized()
+	var sense := arm.camera_view() if arm_fitted else rig.node("sense_cam").get_global_transform_interpolated().orthonormalized()
 	_aim_camera(cam, sense if swapped else third, swapped)
 	_aim_camera(inset_cam, third if swapped else sense, not swapped)
 	if mode == Mode.FIRE: prediction = gun.predict(rig.node("muzzle").get_global_transform_interpolated())
@@ -176,12 +212,32 @@ func _third_person(dt: float) -> Transform3D:
 	_fire_look = Basis(_fire_look.get_rotation_quaternion().slerp(Basis.looking_at(ahead).get_rotation_quaternion(), ease))
 	_fire_at = _fire_at.lerp(root, ease)
 	_fire_view = move_toward(_fire_view, 1.0 if mode == Mode.FIRE and not free_cam else 0.0, dt / 0.6)
+	_arm_view = move_toward(_arm_view, 1.0 if mode == Mode.ARM and not free_cam else 0.0, dt / 0.8)
+	if _arm_view > 0.0: return walk.interpolate_with(_over_the_arm(ease), smoothstep(0.0, 1.0, _arm_view))
 	if _fire_view <= 0.0: return walk
 	# the camera itself rises and sinks less than the barrel, and looks a little down, so Sabot stays in the picture
 	var e := _fire_look.get_euler()
 	var off := Basis.from_euler(Vector3(e.x * 0.3, e.y, 0)) * Vector3(0, 0.27, 1.0).normalized()
 	var behind := Transform3D(_fire_look * Basis(Vector3.RIGHT, deg_to_rad(-9.0)), _fire_at + off * _room(_fire_at, off, 8.0 * dist / 11.0))
 	return walk.interpolate_with(behind, smoothstep(0.0, 1.0, _fire_view))
+
+## For arm work: close, from above and a little to the side, so depth is easy to judge.
+var _arm_look := Vector3.INF
+var _arm_yaw := 0.0
+var _arm_wide := 0.0
+var arm_side := 1.05 ## arm camera: how far round to his left, and how high (radians)
+var arm_high := 1.0
+func _over_the_arm(ease: float) -> Transform3D:
+	var hand := rig.node("grip_point").get_global_transform_interpolated().origin
+	var root := rig.body.get_global_transform_interpolated().origin
+	# from the side, so the arm does not hide its own claw. On a lever: wide and from behind, to see what the crane does
+	var wide := 1.0 if arm.handle else 0.0; _arm_wide = lerpf(_arm_wide, wide, ease * 0.15)
+	var want := root.lerp(hand, 0.85).lerp(root + Basis(Vector3.UP, gait.yaw) * Vector3(0, 1.0, -4.5), _arm_wide) - Vector3(0, 0.25, 0)
+	var yaw := gait.yaw + deg_to_rad(arm.angles.swivel) * 0.45 - lerpf(arm_side, 0.25, _arm_wide)
+	if _arm_view < 0.05 or _arm_look == Vector3.INF: _arm_look = want; _arm_yaw = yaw
+	_arm_look = _arm_look.lerp(want, ease * 0.35); _arm_yaw = lerp_angle(_arm_yaw, yaw, ease * 0.25)
+	var back := Basis(Vector3.UP, _arm_yaw) * Vector3(0, sin(lerpf(arm_high, 0.5, _arm_wide)), cos(lerpf(arm_high, 0.5, _arm_wide)))
+	return Transform3D(Basis.looking_at(-back), _arm_look + back * (1.6 + _room(_arm_look + back * 1.6, back, lerpf(6.0, 12.5, _arm_wide) * dist / 11.0 - 1.6))) # start above the bench, or a bin right by the claw pulls the camera in
 
 func _room(from: Vector3, back: Vector3, want: float) -> float:
 	var q := PhysicsRayQueryParameters3D.create(from, from + back * (want + 0.4), Props.WORLD)

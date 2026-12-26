@@ -39,7 +39,7 @@ func _level(p: AudioStreamPlayer3D, loud: float, pitch: float) -> void:
 	if not p.playing: p.play(randf() * 1.5)
 	p.volume_db = linear_to_db(loud); p.pitch_scale = maxf(pitch, 0.1)
 
-func legs(gait: SabotGait, rig: SabotRig, dt: float) -> void:
+func legs(gait: SabotGait, rig: SabotRig, dt: float, arm_speed := 0.0) -> void:
 	var moved := 0.0
 	for l: String in SabotGait.LEGS:
 		var a: Dictionary = rig.angles[l]; var b: Dictionary = _angles.get(l, a)
@@ -50,5 +50,5 @@ func legs(gait: SabotGait, rig: SabotRig, dt: float) -> void:
 			p.stream = load("res://sounds/step_%d.wav" % randi_range(1, 4)); p.pitch_scale = randf_range(0.9, 1.1); p.volume_db = randf_range(-9.0, -6.0); p.play()
 		f.air = air
 	# degrees per second over all twelve joints
-	_busy = lerpf(_busy, clampf(moved / dt / 1500.0, 0.0, 1.0), 1.0 - exp(-dt * 18.0))
+	_busy = lerpf(_busy, clampf(moved / dt / 1500.0 + arm_speed / 500.0, 0.0, 1.0), 1.0 - exp(-dt * 18.0))
 	_level(_servo, 0.30 * _busy if _busy > 0.015 else 0.0, 0.7 + 0.5 * _busy)

@@ -44,6 +44,10 @@ Tejwant does the hardware and the direction. You write the code. Explain what ch
 | `tests/test_physics.gd` | Stacks, breaking, joints, 500 objects |
 | `tests/test_terrain.gd`, `test_yard.gd` | Walking rules on ramps, stairs, rubble, gaps, walls and ledges; the real yard with physics |
 | `tests/test_rig.gd` | Run after touching the rig: `godot --headless --path . -s tests/test_rig.gd` |
+| `scripts/arm_ik.gd` | Arm IK and claw opening. Scene-free, like the leg IK |
+| `scripts/sabot_arm.gd`, `holder.gd` | Driving the arm, what it may touch, gripping and carrying |
+| `scripts/lever.gd`, `push_button.gd`, `crane.gd`, `zones/workshop_zone.gd` | Things the claw operates, and the workshop benches |
+| `tests/test_arm.gd` | Parts 0 to 3: arm against the CAD, sitting and stacking, sorting and cameras, levers and crane |
 | `scripts/sound.gd`, `shot_sound.gd`, `robot_sound.gd` | Sound settings and channels, the layered shot, motors, steps and servos |
 | `sounds/` | Shot layers, motors, servos, steps, splats, hits, menu |
 | `reference/look_1..3.png` | The approved layout and HUD. The robot in them is a stand-in, and the white world is replaced by the styles below |
@@ -140,6 +144,9 @@ Provide a sandbox reset in the pause menu and on D-pad left.
 - Drive the arm by its claw position (two-link IK for shoulder and elbow), clamped to `rig.json`. Tuck to the Fusion rest pose when walking.
 - `set_arm(..., claw)` turns fingers and gear 1:1. That ratio is a guess, so check that the gear teeth look right.
 - The claw picks up cups and blocks by a joint at `grip_point` when both jaws touch, with a grip limit. The person can build stacks, then switch to the cannon.
+- As built in v0.9: a held object is steered by its speed (`holder.gd`), not a joint, so it slips out when it gets stuck. The 0.15 kg grip limit is a guess.
+- **The claw opens only about 2.8 cm** in the CAD, so normal paper cups do not fit ("Too wide for the claw"). The workshop uses small cups and cubes.
+- Bench objects must sit between his front legs: his own legs block the far corners.
 - The Sense camera is mounted on the cannon, so the real robot has **no camera in arm mode**. Use a virtual one on the claw and label it "Claw cam (sim only)".
 
 ## Views and look
@@ -201,6 +208,7 @@ Build it from reusable pieces, one scene per object, so adding more later is qui
 - Joints for hinges, ropes, seesaws and pendulums. Some objects break, into a limited number of pieces.
 - Different hit sounds and effects per material (paper, wood, steel, foam).
 - Sleep idle objects, and cap and fade old gels and debris. Stay above 60 fps with about 500 loose objects awake or asleep on his PC. Measure it, do not assume.
+- **Graphics driver hangs on his PC** (Windows event 141, since before this project): v0.8 went down with one at 1440p, full screen, no frame limit. Keep the frame limit (120 by default). Run graphics tests in a window at 60 fps, never uncapped.
 - Physics tests run headless, like the gait tests: stacks stay up, gel never passes through a wall, nothing falls through the floor.
 
 ## Also in version one

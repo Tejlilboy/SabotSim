@@ -65,6 +65,7 @@ func _play_page() -> void:
 	_option(func() -> String: return "Gravity: " + Sandbox.GRAVITY[game.pull][0], func(d: int) -> void: game.set_pull(posmod(game.pull + d, Sandbox.GRAVITY.size())))
 	_option(func() -> String: return "Heavy round: " + _yes(game.player.gun.heavy), func(_d: int) -> void: game.player.gun.heavy = not game.player.gun.heavy)
 	_title("Driving", 18)
+	_option(func() -> String: return "Front tool: " + ("Gripper arm" if game.player.arm_fitted else "Cannon"), func(_d: int) -> void: game.player.set_tool(not game.player.arm_fitted))
 	_option(func() -> String: return "Feel: " + game.player.feel.capitalize(), func(_d: int) -> void: game.player.feel = "arcade" if game.player.feel == "real" else "real"; game.player.gait.set_feel(game.player.feel))
 	_slider("Aim speed", func() -> float: return Settings.value("aim_speed"), func(v: float) -> void: Settings.change("aim_speed", v))
 	_switch("Flip aim up and down", "invert"); _switch("Controller rumble", "rumble")
