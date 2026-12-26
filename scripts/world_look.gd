@@ -27,7 +27,7 @@ static var _inks := []
 
 static func add_to(n: Node3D) -> void:
 	_lamps = []; _inks = []
-	RenderingServer.directional_soft_shadow_filter_set_quality(RenderingServer.SHADOW_QUALITY_SOFT_ULTRA)     # fewer rays leave grainy shadow edges
+	RenderingServer.directional_soft_shadow_filter_set_quality(RenderingServer.SHADOW_QUALITY_SOFT_HIGH)     # lower leaves grainy edges, ULTRA costs far too much
 	_env = Environment.new(); _sky = ProceduralSkyMaterial.new(); _sky.sky_curve = 0.18; _sky.ground_curve = 0.05; _sky.sun_angle_max = 0.0
 	_env.background_mode = Environment.BG_SKY; _env.sky = Sky.new(); _env.sky.sky_material = _sky
 	_env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR; _env.reflected_light_source = Environment.REFLECTION_SOURCE_SKY

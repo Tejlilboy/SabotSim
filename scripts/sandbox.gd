@@ -52,9 +52,14 @@ func apply_screen() -> void:
 	var smooth: Viewport.MSAA = [Viewport.MSAA_DISABLED, Viewport.MSAA_2X, Viewport.MSAA_4X, Viewport.MSAA_8X][clampi(Settings.value("smooth"), 0, 3)]
 	get_viewport().msaa_3d = smooth; player.inset_view.msaa_3d = smooth
 	if DisplayServer.get_name() == "headless": return
+	limit_frames()
 	var full := DisplayServer.window_get_mode() in [DisplayServer.WINDOW_MODE_FULLSCREEN, DisplayServer.WINDOW_MODE_EXCLUSIVE_FULLSCREEN]
 	if full != Settings.on("fullscreen"): DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_FULLSCREEN if Settings.on("fullscreen") else DisplayServer.WINDOW_MODE_WINDOWED)
 	if Settings.keep: DisplayServer.window_set_vsync_mode(DisplayServer.VSYNC_ENABLED if Settings.on("vsync") else DisplayServer.VSYNC_DISABLED)
+
+## Never let the graphics card run flat out for nothing: his PC went down with a driver hang at full screen without a limit (v0.8).
+const LIMITS := [60, 120, 144, 240]
+func limit_frames(resting := false) -> void: Engine.max_fps = 60 if resting else int(Settings.value("limit"))
 
 func set_style(id: String) -> void: WorldLook.use(id); menu.restyle()
 
@@ -64,6 +69,7 @@ func remember() -> void:
 	Settings.save()
 
 func _notification(what: int) -> void:
+	if what in [NOTIFICATION_APPLICATION_FOCUS_OUT, NOTIFICATION_APPLICATION_FOCUS_IN]: limit_frames(what == NOTIFICATION_APPLICATION_FOCUS_OUT or menu.visible)
 	if what == NOTIFICATION_WM_CLOSE_REQUEST and is_node_ready(): remember(); Sound.save()
 
 func hands_off() -> void:

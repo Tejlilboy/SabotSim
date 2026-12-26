@@ -64,10 +64,14 @@ func _process(dt: float) -> void:
 	_inset.position = Vector2((s.x - w) / 2, s.y - h - 24); _inset.size = Vector2(w, h)
 	_panel.position = Vector2(28, s.y - 24 - 166); _panel.size = Vector2(292, 166)
 	_dial.position = Vector2(s.x - 28 - 280, s.y - 24 - 294); _dial.size = Vector2(280, 294)
-	_top.size = Vector2i((Vector2(264, 236) * get_viewport().get_screen_transform().get_scale()).round()); _aim_top_view()
+	var dial := Vector2i((Vector2(264, 236) * get_viewport().get_screen_transform().get_scale()).round())
+	if _top.size != dial: _top.size = dial
+	_aim_top_view()
 	_compass.position = Vector2(s.x / 2 - 310, 10); _compass.size = Vector2(620, 64)
 	# render the inset at the size it is really shown, so it stays sharp
-	var real := Vector2i((Vector2(w, h) * get_viewport().get_screen_transform().get_scale()).round())
+	# only for the size it ends at: a new size means new picture memory, so never on every frame of the growing
+	var end := s.x * (0.30 if p.mode == SabotPlayer.Mode.FIRE else 0.25)
+	var real := Vector2i((Vector2(end, end * 9.0 / 16.0) * get_viewport().get_screen_transform().get_scale()).round())
 	real -= Vector2i(real.x % 8, 0)
 	if (p.inset_view.size - real).length() > 6: p.inset_view.size = real
 	for c: Part in _parts: c.queue_redraw()

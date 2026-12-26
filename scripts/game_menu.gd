@@ -55,6 +55,7 @@ func _display_page() -> void:
 	_option(func() -> String: return "Aim arc: " + _yes(game.player.show_arc), func(_d: int) -> void: game.player.show_arc = not game.player.show_arc)
 	_title("Screen", 18)
 	_switch("Full screen", "fullscreen"); _switch("V-sync", "vsync")
+	_option(func() -> String: return "Frame limit: %d" % Settings.value("limit"), func(d: int) -> void: Settings.change("limit", Sandbox.LIMITS[posmod(Sandbox.LIMITS.find(int(Settings.value("limit"))) + d, Sandbox.LIMITS.size())]); game.apply_screen())
 	_option(func() -> String: return "Smooth edges: " + ["off", "2x", "4x", "8x"][Settings.value("smooth")], func(d: int) -> void: Settings.change("smooth", posmod(int(Settings.value("smooth")) + d, 4)); game.apply_screen())
 	_switch("Show frame rate", "fps")
 
@@ -150,12 +151,12 @@ func restyle() -> void:
 	var keep_page := page; page = ""; show_page(keep_page); _pages[page].rows[maxi(at, 0)].node.grab_focus()
 
 func open(at := "main") -> void:
-	show(); get_tree().paused = true; Input.mouse_mode = Input.MOUSE_MODE_VISIBLE; page = ""; show_page(at)
+	show(); game.limit_frames(true); get_tree().paused = true; Input.mouse_mode = Input.MOUSE_MODE_VISIBLE; page = ""; show_page(at)
 	_held = _direction(); _wait = FIRST_WAIT     # a stick already held while walking does not move the menu at once
 	Input.stop_joy_vibration(0)
 
 func close() -> void:
-	Sound.save(); game.remember(); hide(); get_tree().paused = false
+	Sound.save(); game.remember(); hide(); game.limit_frames(); get_tree().paused = false
 	if DisplayServer.get_name() != "headless": Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 
 func back() -> void:

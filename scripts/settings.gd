@@ -2,7 +2,7 @@ class_name Settings
 extends RefCounted
 ## Choices kept between sessions (sound has its own file). A new setting is one line here plus a row in the menu.
 
-const DEFAULTS := {"style": "grey", "skin": "camo", "arc": true, "fullscreen": false, "vsync": true, "smooth": 2, "fps": false,
+const DEFAULTS := {"style": "grey", "skin": "camo", "arc": true, "fullscreen": false, "vsync": true, "limit": 120, "smooth": 2, "fps": false,
 	"feel": "real", "pull": 0, "rumble": true, "invert": false, "aim_speed": 0.5}
 static var file := "user://settings.json"
 static var keep := true      # tests turn this off
