@@ -47,6 +47,10 @@ Tejwant does the hardware and the direction. You write the code. Explain what ch
 | `scripts/arm_ik.gd` | Arm IK and claw opening. Scene-free, like the leg IK |
 | `scripts/sabot_arm.gd`, `holder.gd` | Driving the arm, what it may touch, gripping and carrying |
 | `scripts/lever.gd`, `push_button.gd`, `crane.gd`, `zones/workshop_zone.gd` | Things the claw operates, and the workshop benches |
+| `scripts/zones/terrain_zone.gd` | Hills from one height function `high(x, z)`, craters, mud (`player.slow`), gravel, curling on ice, flag run |
+| `scripts/zones/city_zone.gd`, `blast.gd` | Ruined houses from the `HOUSES` table, cars, exploding barrels, timed sweep |
+| `scripts/zones/park_zone.gd`, `flap.gd`, `fan.gd` | Machines set off by red plates, each a "station" with its own reset. Hinged panels, wind |
+| `tests/test_places.gd` | Parts 0 to 5: flags in both feels, ice and mud, city, machines, bridge |
 | `tests/test_arm.gd` | Parts 0 to 3: arm against the CAD, sitting and stacking, sorting and cameras, levers and crane |
 | `scripts/sound.gd`, `shot_sound.gd`, `robot_sound.gd` | Sound settings and channels, the layered shot, motors, steps and servos |
 | `sounds/` | Shot layers, motors, servos, steps, splats, hits, menu |
@@ -208,6 +212,7 @@ Build it from reusable pieces, one scene per object, so adding more later is qui
 - Joints for hinges, ropes, seesaws and pendulums. Some objects break, into a limited number of pieces.
 - Different hit sounds and effects per material (paper, wood, steel, foam).
 - Sleep idle objects, and cap and fade old gels and debris. Stay above 60 fps with about 500 loose objects awake or asleep on his PC. Measure it, do not assume.
+- A shape query lists a hollow cup once per collision piece (11 times). Use `Props.found()` before pushing anything, or it flies off.
 - **Graphics driver hangs on his PC** (Windows event 141, since before this project): v0.8 went down with one at 1440p, full screen, no frame limit. Keep the frame limit (120 by default). Run graphics tests in a window at 60 fps, never uncapped.
 - Physics tests run headless, like the gait tests: stacks stay up, gel never passes through a wall, nothing falls through the floor.
 

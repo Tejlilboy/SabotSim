@@ -81,16 +81,16 @@ func status() -> String:
 		0: return "Sorted: %d of 6" % sorted + ("    All done!" if sorted == 6 else "")
 		1: return "Tower: %d high" % tower + ("    best: %d" % int(Scores.best("tower")) if Scores.best("tower") > 0 else "")
 		2: return "Loaded: %d of 3    Magnet %s" % [loaded, "on" if crane.on else "off"] + ("    All done!" if loaded == 3 else "")
-	return "Walk between the red lines of a bench, then press LB"
+	return "Walk between the red lines of a bench, then press LB" if player.arm_fitted else "The benches need the gripper arm"
 
 func action() -> Dictionary:
 	if player.mode == SabotPlayer.Mode.WALK and not player.arm_fitted: return {"text": "Fit the gripper arm", "call": player.set_tool.bind(true)}
-	var i := bench()
-	if i < 0: return {}
+	var i := bench(); var back := {"text": "Fit the howitzer", "call": player.set_tool.bind(false)}
+	if i < 0: return back if player.mode == SabotPlayer.Mode.WALK else {}
 	var o := to_global(Vector3(DOCKS[i][1], 0, DOCK_Z))
 	if player.mode == SabotPlayer.Mode.WALK:
 		if player.gait.pos.distance_to(o) > 0.35 or absf(wrapf(player.gait.yaw, -PI, PI)) > 0.08: return {"text": "Line up with the bench", "call": player.place.bind(o, 0.0)}
-		return {}
+		return back
 	return {"text": "Put this bench back", "call": reset_bench.bind(DOCKS[i][0])}
 
 func reset_bench(n: String) -> void:

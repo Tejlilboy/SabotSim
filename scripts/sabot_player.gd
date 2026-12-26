@@ -13,6 +13,7 @@ var gun := SabotGun.new()
 var arm := SabotArm.new()
 var arm_fitted := false    ## which tool is on the mount
 var sit := 0.0             ## 0 standing, 1 sitting with the leg servos off
+var slow := 1.0            ## below 1 in mud: shorter, slower steps
 var squeeze := 0.0         ## claw: +1 closes, -1 opens
 var cam := Camera3D.new()          ## main view
 var inset_view := SubViewport.new()
@@ -111,7 +112,7 @@ func _physics_process(dt: float) -> void:
 		else: sit = maxf(sit - dt / 0.9, 0.0)
 	else:
 		aim = move_toward(aim, 0.0, 60.0 * dt)
-		if gait.is_walking() or gait.is_square(): gait.update(dt, stick, turn)
+		if gait.is_walking() or gait.is_square(): gait.update(dt, stick * slow, turn * slow)
 		else: gait.aim(dt, 0.0, 0.0, true)     # bring the feet back under the hull first
 	rig.set_gun(aim)
 	_pose_robot(); body.follow()

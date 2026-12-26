@@ -14,6 +14,7 @@ const MATERIALS := {
 	"steel":   {"friction": 0.35, "bounce": 0.30, "sound": "plate_ding", "loud": -8.0},
 	"glass":   {"friction": 0.35, "bounce": 0.10, "sound": "can_hit", "loud": -10.0, "break_sound": "glass_break"},
 	"plaster": {"friction": 0.60, "bounce": 0.05, "sound": "wood_hit", "loud": -10.0, "break_sound": "plaster_break"},
+	"drum":    {"friction": 0.40, "bounce": 0.10, "sound": "can_hit", "loud": -6.0, "break_sound": "plaster_break"},
 	"rubber":  {"friction": 0.80, "bounce": 0.60, "sound": "foam_hit", "loud": -8.0},
 }
 const TABLE := {
@@ -32,6 +33,16 @@ const TABLE := {
 	"red_cube":    {"shape": "box", "size": [0.24, 0.24, 0.24], "mass": 0.008, "material": "wood", "color": Color(0.72, 0.22, 0.20)},
 	"white_cube":  {"shape": "box", "size": [0.24, 0.24, 0.24], "mass": 0.008, "material": "wood", "color": Color(0.86, 0.85, 0.80)},
 	"steel_crate": {"shape": "box", "size": [0.8, 0.8, 0.8], "mass": 0.300, "material": "steel", "color": Color(0.50, 0.53, 0.57)},
+	"pebble":      {"shape": "box", "size": [0.24, 0.16, 0.28], "mass": 0.012, "material": "plaster", "color": Color(0.47, 0.46, 0.44)},
+	"boulder":     {"shape": "ball", "size": [0.55], "mass": 0.150, "material": "plaster", "color": Color(0.50, 0.49, 0.47)},
+	"puck":        {"shape": "can", "size": [0.42, 0.24], "mass": 0.020, "material": "steel", "color": Color(0.70, 0.22, 0.20)},
+	"cone":        {"shape": "cup", "size": [0.07, 0.30, 0.70], "mass": 0.006, "material": "rubber", "color": Color(0.86, 0.42, 0.14)},
+	# car: width, length, height
+	"red_car":     {"shape": "car", "size": [1.1, 2.4, 0.95], "mass": 0.120, "material": "tin", "com": -0.2, "color": Color(0.66, 0.20, 0.18)},
+	"white_car":   {"shape": "car", "size": [1.1, 2.4, 0.95], "mass": 0.120, "material": "tin", "com": -0.2, "color": Color(0.80, 0.80, 0.78)},
+	"grey_car":    {"shape": "car", "size": [1.1, 2.4, 0.95], "mass": 0.120, "material": "tin", "com": -0.2, "color": Color(0.36, 0.40, 0.45)},
+	# goes off when shot: pushes loose things within "blast" units and breaks what is close
+	"fuel_barrel": {"shape": "can", "size": [0.36, 1.0], "mass": 0.050, "material": "drum", "color": Color(0.74, 0.20, 0.16), "breaks": {"at": 0.9, "shot": 0.05, "into": [2, 3, 2]}, "blast": 4.5},
 	"carton":      {"shape": "box", "size": [1.4, 1.1, 1.4], "mass": 0.120, "material": "paper", "color": Color(0.60, 0.47, 0.32)},
 	"bottle":      {"shape": "bottle", "size": [0.32, 1.5], "mass": 0.030, "material": "glass", "com": -0.2, "color": Color(0.30, 0.52, 0.40), "breaks": {"at": 0.05, "into": [2, 3, 2]}},
 	"tile":        {"shape": "box", "size": [1.0, 1.0, 0.2], "mass": 0.060, "material": "plaster", "color": Color(0.80, 0.79, 0.76), "breaks": {"at": 0.06, "into": [3, 3, 1]}},
@@ -61,6 +72,12 @@ static func air(d: Dictionary) -> float:
 		"cup": area = (s[0] + s[1]) * s[2]
 		_: area = 2.0 * s[0] * s[-1]
 	return 0.5 * 1.2 * 0.9 * area * 0.01 / float(d.mass) * 0.1
+
+## Bodies found by a shape query, each one once: a hollow cup is made of eleven shapes and would be listed eleven times.
+static func found(world: World3D, q: PhysicsShapeQueryParameters3D, most: int) -> Array:
+	var seen := {}
+	for hit: Dictionary in world.direct_space_state.intersect_shape(q, most): seen[hit.collider] = true
+	return seen.keys()
 
 static func height(kind: String) -> float:
 	var d: Dictionary = TABLE[kind]
@@ -98,6 +115,14 @@ static func parts(kind: String) -> Dictionary:
 			for i in n:
 				for y: float in [h, h - w]: lid.append(Vector3(cos(TAU * i / n) * s[0], y, sin(TAU * i / n) * s[0]))
 			shapes.append(_hull(lid))
+		"car":
+			var w: float = s[0]; var l: float = s[1]; var h: float = s[2]
+			mesh = _boxes([[Vector3(w, h * 0.42, l), Vector3(0, -h * 0.12, 0)], [Vector3(w * 0.86, h * 0.05, l * 0.44), Vector3(0, h * 0.475, l * 0.06)]])
+			extra = [[_boxes([[Vector3(w * 0.82, h * 0.36, l * 0.50), Vector3(0, h * 0.27, l * 0.06)]]), Color(0.16, 0.18, 0.21)], [_wheels(w, l, h * 0.21), Color(0.13, 0.13, 0.14)],
+				[_boxes([[Vector3(w * 0.8, h * 0.1, 0.04), Vector3(0, -h * 0.05, -l / 2)]]), Color(0.92, 0.90, 0.80)]]
+			var low := BoxShape3D.new(); low.size = Vector3(w, h * 0.59, l); low.margin = 0.005
+			var top := BoxShape3D.new(); top.size = Vector3(w * 0.84, h * 0.41, l * 0.48); top.margin = 0.005
+			shapes = [[low, Vector3(0, -h * 0.205, 0)], [top, Vector3(0, h * 0.295, l * 0.06)]]
 		"bottle":
 			var h: float = s[1] / 2; var r: float = s[0]
 			var out := [Vector2(0, h - 0.13), Vector2(r * 0.34, h - 0.13), Vector2(r * 0.34, h * 0.5)]
@@ -117,6 +142,17 @@ static func parts(kind: String) -> Dictionary:
 	var pm := PhysicsMaterial.new(); pm.friction = m.friction; pm.bounce = m.bounce
 	_cache[kind] = {"extra": extra, "mesh": mesh, "look": look, "shapes": shapes, "surface": pm}
 	return _cache[kind]
+
+## Several boxes in one mesh: [[size, middle], ...]
+static func _boxes(list: Array) -> ArrayMesh:
+	var st := SurfaceTool.new(); st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	for b: Array in list: var m := BoxMesh.new(); m.size = b[0]; st.append_from(m, 0, Transform3D(Basis.IDENTITY, b[1]))
+	return st.commit()
+
+static func _wheels(w: float, l: float, r: float) -> ArrayMesh:
+	var st := SurfaceTool.new(); st.begin(Mesh.PRIMITIVE_TRIANGLES); var m := CylinderMesh.new(); m.top_radius = r; m.bottom_radius = r; m.height = 0.16; m.radial_segments = 16; m.rings = 0
+	for x: float in [-1.0, 1.0]: for z: float in [-0.31, 0.31]: st.append_from(m, 0, Transform3D(Basis(Vector3.BACK, PI / 2), Vector3(x * w * 0.46, -r * 1.38, z * l)))
+	return st.commit()
 
 static func _hull(pts: PackedVector3Array) -> ConvexPolygonShape3D:
 	var c := ConvexPolygonShape3D.new(); c.points = pts; c.margin = 0.004; return c

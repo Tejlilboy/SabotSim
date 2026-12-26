@@ -55,6 +55,14 @@ static func steel_plate(to: Node3D, at: Vector3, heading := 0.0, m: Machine = nu
 	box(p, Vector3(0.16, 0.7, 0.06), Vector3(0, 0.35, 0), Color(0.55, 0.57, 0.60)); rod(p, 0.5, 0.07, Vector3(0, 1.15, 0), Color(0.72, 0.73, 0.75), Vector3(PI / 2, 0, 0))
 	m.add_child(p); m.plate = p; return m
 
+## Steel plate with a red middle: hitting it sets something off.
+static func switch_plate(to: Node3D, at: Vector3, heading := 0.0) -> Machine:
+	var m := steel_plate(to, at, heading); rod(m.plate, 0.32, 0.09, Vector3(0, 1.15, 0), Color(0.72, 0.20, 0.18), Vector3(PI / 2, 0, 0)); return m
+
+## Panel that swings on a hinge. The hinge is its own origin, the panel hangs off it.
+static func flap(to: Node3D, at: Vector3, size: Vector3, middle: Vector3, from: float, till: float, color: Color, heading := 0.0) -> Flap:
+	var f := Flap.new(); box(f, size, middle, color); f.position = at; f.base = Basis(Vector3.UP, heading); f.from = from; f.till = till; to.add_child(f); f.put_back(); return f
+
 ## Heavy ball on a rope of linked pieces.
 static func wrecking_ball(to: Node3D, at: Vector3, heading := 0.0) -> Machine:
 	var m := start(to, at, heading); var f := frame(); m.add_child(f)

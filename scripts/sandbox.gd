@@ -8,6 +8,9 @@ const ZONES := [
 	{"title": "Knockdown yard", "short": "Yard", "script": preload("res://scripts/zones/knockdown_zone.gd"), "at": Vector3(-58, 0, 0), "area": Rect2(-30, -30, 60, 40)},
 	{"title": "Obstacle course", "short": "Course", "script": preload("res://scripts/zones/course_zone.gd"), "at": Vector3(42, 0, 0), "area": Rect2(-6, -56, 28, 68), "mark": 7.5},
 	{"title": "Workshop", "short": "Workshop", "script": preload("res://scripts/zones/workshop_zone.gd"), "at": Vector3(0, 0, 34), "area": Rect2(-17, -16, 34, 26)},
+	{"title": "Terrain field", "short": "Terrain", "script": preload("res://scripts/zones/terrain_zone.gd"), "at": Vector3(-50, 0, 72), "area": Rect2(-27, -53, 54, 62)},
+	{"title": "Mini city", "short": "City", "script": preload("res://scripts/zones/city_zone.gd"), "at": Vector3(50, 0, 72), "area": Rect2(-25, -48, 50, 57)},
+	{"title": "Machine park", "short": "Machines", "script": preload("res://scripts/zones/park_zone.gd"), "at": Vector3(0, 0, 88), "area": Rect2(-22, -40, 44, 49)},
 ]
 ## True small-scale gravity looks sped up on a robot this big on screen. Tejwant picked Floaty. Falls take 1/sqrt(share) as long.
 const GRAVITY := [["Floaty", 0.2], ["Soft", 0.4], ["True scale", 1.0]]

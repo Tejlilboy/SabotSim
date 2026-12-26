@@ -78,7 +78,7 @@ func _styles() -> void:
 	for p: Dictionary in game.hud.places_near(): got[p.name] = p.bearing
 	game.travel(0); await ticks(2); m.close(); await ticks(5); got = {}
 	for p: Dictionary in game.hud.places_near(): got[p.name] = p.bearing
-	check(got.size() == 3 and absf(got.Yard + 90) < 8 and absf(got.Course - 90) < 8, "compass points at the other zones: %s" % got)
+	check(got.size() == Sandbox.ZONES.size() - 1 and absf(got.Yard + 90) < 8 and absf(got.Course - 90) < 8, "compass points at the other zones: %s" % got)
 	await press(JOY_BUTTON_BACK); check(m.visible and m.page == "help", "View opens the help page"); await press(JOY_BUTTON_B)
 
 ## Shot objects must travel about as far as they really would, in every gravity.

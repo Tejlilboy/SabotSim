@@ -70,6 +70,7 @@ func smash(at: Vector3, impulse: Vector3) -> void:
 				Debris.add(get_parent(), part * 0.88, where, mass / (n[0] * n[1] * n[2]), kind, linear_velocity + (where.origin - at).normalized() * 6.0 + kick * randf_range(4.0, 10.0) + impulse / maxf(mass, 0.02) * 0.15)
 	_wake_neighbours()
 	_present(false)
+	if data.has("blast"): Blast.go(self, global_position, data.blast)
 	smashed.emit()
 
 ## Whatever rested on this has to notice that it is gone.
