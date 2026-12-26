@@ -8,7 +8,7 @@ TAU = 2 * math.pi
 # bright: top of the blast, Hz. close: how fast it goes dull, s. body: blast length, s. sub: low push from..to Hz.
 # tail: rumble length, s. roll: how dark the rumble is, Hz. clunk: [(Hz, loudness, decay per s)], at: seconds after the shot.
 STYLES = {
-    'howitzer': dict(snap=.0030, crack=.030, bright=5600, close=.10, body=.26, sub=(92, 30), low=.45, grit=2.8, slaps=(.031, .058, .094), tail=3.0, fade=.75, roll=620,
+    'howitzer': dict(takes=(12, 12, 6, 10), vary=2.4, snap=.0030, crack=.030, bright=5600, close=.10, body=.26, sub=(92, 30), low=.45, grit=2.8, slaps=(.031, .058, .094), tail=3.0, fade=.75, roll=620,
                      clunk=[(178, 1, 26), (412, .5, 30), (967, .35, 34), (1630, .2, 42)], at=.13),
     'tank':     dict(snap=.0016, crack=.045, bright=9000, close=.045, body=.17, sub=(120, 42), low=.40, grit=4.0, slaps=(.017, .036, .055), tail=2.2, fade=.50, roll=1150,
                      clunk=[(265, .8, 20), (731, .6, 20), (1494, .5, 22), (2710, .3, 26)], at=.10),
@@ -36,9 +36,18 @@ def save(name, *ch):
         w.setnchannels(len(ch)); w.setsampwidth(2); w.setframerate(SR)
         w.writeframes(b''.join(struct.pack('<h', int(max(-1, min(1, v)) * 32000)) for f in zip(*ch) for v in f))
 
+def changed(s, r):
+    """One gun, never quite the same shot: charge, ground and distance to the walls differ."""
+    v = s.get('vary')
+    if not v: return s
+    d = dict(s); w = lambda a: 1 + r.uniform(-a, a) * v
+    d.update(snap=s['snap'] * w(.12), crack=s['crack'] * w(.15), bright=s['bright'] * w(.12), close=s['close'] * w(.14), body=s['body'] * w(.12), low=s['low'] * w(.12), grit=s['grit'] * w(.10),
+             sub=tuple(f * w(.06) for f in s['sub']), slaps=tuple(t * w(.16) for t in s['slaps']), fade=s['fade'] * w(.12), roll=s['roll'] * w(.14))
+    return d
+
 def crack(name, s, take):
     """The shock wave: one very short pressure swing, then torn air."""
-    r = random.Random(f'{name}crack{take}'); n = int(.16 * SR); d = s['snap'] * r.uniform(.85, 1.2)
+    r = random.Random(f'{name}crack{take}'); s = changed(s, random.Random(f'{name}c{take}')); n = int(.16 * SR); d = s['snap'] * r.uniform(.85, 1.2)
     air = level(high(noise(n, r), 1400)); mid = level(low(noise(n, r), 3800)); out = []
     for i in range(n):
         t = i / SR
@@ -49,7 +58,7 @@ def crack(name, s, take):
 
 def boom(name, s, take):
     """The blast: loud noise that turns dull while it dies, over a low push. The noise leads. A clean low tone on its own is what sounds like a drum."""
-    r = random.Random(f'{name}boom{take}'); n = int((s['body'] * 4 + .15) * SR); k = r.uniform(.9, 1.1)
+    r = random.Random(f'{name}boom{take}'); s = changed(s, random.Random(f'{name}b{take}')); n = int((s['body'] * 4 + .15) * SR); k = r.uniform(.9, 1.1)
     top = s['bright'] * k; close = s['close'] * r.uniform(.85, 1.15); floor = s['sub'][0] * 1.6
     fc = lambda t: floor + (top - floor) * math.exp(-t / close)
     blast = low(noise(n, r), fc); rough = slow(n, 70, r); wob = slow(n, 25, r); rumble = level(low(noise(n, r), s['sub'][0]))
@@ -79,7 +88,7 @@ def clunk(name, s, take):
 
 def tail(name, s, take):
     """The rumble rolling away. Left and right differ, so it sounds wide."""
-    chans = []; shared = random.Random(f'{name}tail{take}')
+    chans = []; shared = random.Random(f'{name}tail{take}'); s = changed(s, random.Random(f'{name}t{take}'))
     hills = [(shared.uniform(.12, .65) * s['tail'], shared.uniform(.35, .8), shared.uniform(.05, .12) * s['tail']) for _ in range(5)]
     for side in range(2):
         r = random.Random(f'{name}tail{take}{side}'); n = int(s['tail'] * SR)
@@ -118,6 +127,6 @@ def click(which, f, length):
 
 def run(job): job[0](*job[1:])
 if __name__ == '__main__':
-    jobs = [(f, k, s, i) for k, s in STYLES.items() for f, c in ((crack, 4), (boom, 4), (clunk, 3), (tail, 3)) for i in range(1, c + 1)]
+    jobs = [(f, k, s, i) for k, s in STYLES.items() for f, c in zip((crack, boom, clunk, tail), s.get('takes', (4, 4, 3, 3))) for i in range(1, c + 1)]
     jobs += [(loops, k) for k in ('motor_hum', 'motor_whine', 'servo_loop')] + [(click, 'ui_move', 900, .03), (click, 'ui_press', 420, .07)]
     with Pool(6) as p: p.map(run, jobs, 1)

@@ -3,16 +3,28 @@ extends CanvasLayer
 ## The approved layout: mode panel, Sense view, twist or feet dial, compass, landing marker.
 ## Each part draws itself inside its own rectangle, so parts can be moved and resized later.
 
-const INK := Color(0.09, 0.10, 0.12)
-const RED := Color(0.72, 0.07, 0.10)
-const AMBER := Color(0.80, 0.42, 0.02)
-const PAPER := Color(0.97, 0.97, 0.96, 0.92)
-const SOFT := Color(0.09, 0.10, 0.12, 0.22)
+## Colors for light and dark panels. The world style picks one.
+const THEMES := {
+	"light": {"ink": Color(0.09, 0.10, 0.12), "paper": Color(0.90, 0.90, 0.88, 0.92), "red": Color(0.72, 0.07, 0.10), "amber": Color(0.80, 0.42, 0.02)},
+	"dark": {"ink": Color(0.95, 0.95, 0.94), "paper": Color(0.125, 0.13, 0.145, 0.90), "red": Color(0.86, 0.20, 0.17), "amber": Color(0.96, 0.62, 0.16)},
+}
+const LINE := Color(0.09, 0.10, 0.12)      ## the landing marker: the same in every style
+const WARM := Color(0.98, 0.72, 0.22)      ## places on the compass
+static var INK := Color(0.95, 0.95, 0.94)
+static var RED := Color(0.86, 0.20, 0.17)
+static var AMBER := Color(0.96, 0.62, 0.16)
+static var PAPER := Color(0.125, 0.13, 0.145, 0.90)
+static var SOFT := Color(0.95, 0.95, 0.94, 0.22)
+
+static func theme(id: String) -> void:
+	var t: Dictionary = THEMES[id]; INK = t.ink; PAPER = t.paper; RED = t.red; AMBER = t.amber; SOFT = Color(t.ink, 0.22)
+
 var p: SabotPlayer
 var font: Font = load("res://fonts/ChakraPetch.ttf")
 var note := Label.new()
 var status := ""       ## line under the compass
 var prompt := ""       ## what the A button does
+var places := []       ## compass markers: {"name", "at", "here"}
 var _parts := []
 var _top := SubViewport.new()
 var _top_cam := Camera3D.new()
@@ -53,7 +65,7 @@ func _process(dt: float) -> void:
 	_panel.position = Vector2(28, s.y - 24 - 166); _panel.size = Vector2(292, 166)
 	_dial.position = Vector2(s.x - 28 - 280, s.y - 24 - 294); _dial.size = Vector2(280, 294)
 	_top.size = Vector2i((Vector2(264, 236) * get_viewport().get_screen_transform().get_scale()).round()); _aim_top_view()
-	_compass.position = Vector2(s.x / 2 - 220, 8); _compass.size = Vector2(440, 44)
+	_compass.position = Vector2(s.x / 2 - 310, 10); _compass.size = Vector2(620, 64)
 	# render the inset at the size it is really shown, so it stays sharp
 	var real := Vector2i((Vector2(w, h) * get_viewport().get_screen_transform().get_scale()).round())
 	real -= Vector2i(real.x % 8, 0)
@@ -130,6 +142,7 @@ func _draw_dial(c: Control) -> void:
 		var f := o + Vector2(d.x, d.z) * k
 		if p.gait.air[l]: c.draw_arc(f, 12, 0, TAU, 32, RED, 2.5, true)
 		else: c.draw_circle(f, 12, Color(INK, 0.16), true, -1.0, true); c.draw_arc(f, 12, 0, TAU, 32, Color(INK, 0.75), 1.5, true)
+	if INK.v > 0.5: c.draw_circle(o, 2.1 * k, Color(1, 1, 1, 0.10), true, -1.0, true)     # so his dark parts show on a dark panel
 	c.draw_texture_rect(_top.get_texture(), pic, false)
 	if fire:
 		var room := p.gait.twist_room(p.gait.pitch); var r := 2.42 * k
@@ -142,27 +155,61 @@ func _draw_dial(c: Control) -> void:
 		c.draw_colored_polygon(PackedVector2Array([tip, tip - Vector2.from_angle(a) * 12 + side, tip - Vector2.from_angle(a) * 12 - side]), AMBER if close else RED)
 
 func _draw_lines(c: Control) -> void:
+	if Settings.on("fps"): _text(c, Vector2(c.size.x - 148, 38), "%d fps" % Engine.get_frames_per_second(), 18, Color(0.97, 0.97, 0.96), HORIZONTAL_ALIGNMENT_RIGHT, 120)
 	if status:
 		var w := font.get_string_size(status, HORIZONTAL_ALIGNMENT_LEFT, -1, 20).x + 36.0
-		c.draw_rect(Rect2(c.size.x / 2 - w / 2, 58, w, 34), Color(INK, 0.82)); _text(c, Vector2(c.size.x / 2 - w / 2, 82), status, 20, Color.WHITE, HORIZONTAL_ALIGNMENT_CENTER, w)
+		c.draw_rect(Rect2(c.size.x / 2 - w / 2, 80, w, 34), PAPER); _text(c, Vector2(c.size.x / 2 - w / 2, 104), status, 20, INK, HORIZONTAL_ALIGNMENT_CENTER, w)
 	if prompt:
 		var w := font.get_string_size(prompt, HORIZONTAL_ALIGNMENT_LEFT, -1, 20).x + 74.0
 		var at := Vector2(c.size.x / 2 - w / 2, _inset.position.y - 50)
 		c.draw_rect(Rect2(at, Vector2(w, 38)), PAPER); c.draw_circle(at + Vector2(24, 19), 13, Color(0.16, 0.50, 0.24), true, -1.0, true)
 		_text(c, at + Vector2(11, 25), "A", 17, Color.WHITE, HORIZONTAL_ALIGNMENT_CENTER, 26); _text(c, at + Vector2(48, 26), prompt, 20)
 
+## A slim strip: compass letters, fine ticks, the heading in the middle, and a marker for every place on the map.
 func _draw_compass(c: Control) -> void:
-	c.draw_rect(Rect2(Vector2.ZERO, c.size), PAPER)
+	const STRIP := 32.0; const SEEN := 62.0      # degrees to each side
+	var mid := c.size.x / 2; var k := (mid - 14) / SEEN
 	var deg := fposmod(-rad_to_deg(p.gait.yaw), 360.0)
-	var first := ceili((deg - 32) / 5.0) * 5
-	for a in range(first, int(deg + 33), 5):
-		var x := c.size.x / 2 + (a - deg) * 6.0
-		if x < 6 or x > c.size.x - 6: continue
-		var big := posmod(a, 15) == 0
-		c.draw_line(Vector2(x, c.size.y), Vector2(x, c.size.y - (13 if big else 8)), INK, 2.0)
-		if big and absf(x - c.size.x / 2) > 52: _text(c, Vector2(x - 25, 23), str(posmod(a, 360)), 16, INK, HORIZONTAL_ALIGNMENT_CENTER, 50)
-	_text(c, Vector2(c.size.x / 2 - 50, 25), "%d°" % (roundi(deg) % 360), 23, INK, HORIZONTAL_ALIGNMENT_CENTER, 100)
-	c.draw_colored_polygon(PackedVector2Array([Vector2(c.size.x / 2 - 7, 43), Vector2(c.size.x / 2 + 7, 43), Vector2(c.size.x / 2, 32)]), RED)
+	# the strip fades out toward its ends
+	var clear := Color(PAPER, 0.0); var fade := 90.0
+	c.draw_rect(Rect2(fade, 0, c.size.x - fade * 2, STRIP), PAPER)
+	for e: Array in [[0.0, fade], [c.size.x, c.size.x - fade]]:
+		c.draw_polygon(PackedVector2Array([Vector2(e[0], 0), Vector2(e[1], 0), Vector2(e[1], STRIP), Vector2(e[0], STRIP)]), PackedColorArray([clear, PAPER, PAPER, clear]))
+	for a in range(ceili((deg - SEEN) / 5.0) * 5, int(deg + SEEN) + 1, 5):
+		var off := a - deg; var x := mid + off * k; var see := clampf((SEEN - absf(off)) / 16.0, 0.0, 1.0)
+		if absf(off) < 9.0: continue        # room for the heading
+		var d := posmod(a, 360)
+		if d % 45 == 0:
+			var main := d % 90 == 0
+			_text(c, Vector2(x - 25, 23), ["N", "NE", "E", "SE", "S", "SW", "W", "NW"][d / 45], 21 if main else 15, Color(RED if d == 0 else INK, see), HORIZONTAL_ALIGNMENT_CENTER, 50)
+		elif d % 15 == 0: c.draw_line(Vector2(x, 9), Vector2(x, 23), Color(INK, 0.75 * see), 2.0)
+		elif posmod(d + 5, 45) != 0 and posmod(d - 5, 45) != 0: c.draw_line(Vector2(x, 13), Vector2(x, 19), Color(INK, 0.4 * see), 1.5)
+	c.draw_rect(Rect2(mid - 31, 0, 62, STRIP), RED)
+	_text(c, Vector2(mid - 31, 23), "%03d" % (roundi(deg) % 360), 21, Color.WHITE, HORIZONTAL_ALIGNMENT_CENTER, 62)
+	c.draw_colored_polygon(PackedVector2Array([Vector2(mid - 7, STRIP), Vector2(mid + 7, STRIP), Vector2(mid, STRIP + 7)]), RED)
+	# places: a diamond on the strip's lower edge with the name under it. Outside the view: an arrow at that end
+	var taken := [Vector2(mid - 12, mid + 12)]
+	for m: Dictionary in places_near():
+		var off := wrapf(m.bearing - deg, -180.0, 180.0); var out := absf(off) > SEEN - 9.0
+		var x := mid + clampf(off, -SEEN + 9.0, SEEN - 9.0) * k
+		var t := "%s  %.1f m" % [m.name, m.far * 0.1]; var w := font.get_string_size(t, HORIZONTAL_ALIGNMENT_LEFT, -1, 14).x
+		var from := clampf(x - w / 2, 0.0, c.size.x - w); var y := STRIP + 7.0
+		if out:
+			var s := signf(off); c.draw_colored_polygon(PackedVector2Array([Vector2(x + s * 8, y - 2), Vector2(x - s * 5, y - 8), Vector2(x - s * 5, y + 4)]), WARM)
+		else: c.draw_colored_polygon(PackedVector2Array([Vector2(x, y - 9), Vector2(x + 7, y - 2), Vector2(x, y + 5), Vector2(x - 7, y - 2)]), WARM)
+		# two places in the same direction: only the nearest keeps its name
+		if taken.any(func(q: Vector2) -> bool: return from < q.y + 10 and from + w > q.x - 10): continue
+		taken.append(Vector2(from, from + w))
+		c.draw_string_outline(font, Vector2(from, STRIP + 27), t, HORIZONTAL_ALIGNMENT_LEFT, -1, 14, 5, Color(0.08, 0.09, 0.11, 0.8)); _text(c, Vector2(from, STRIP + 27), t, 14, Color(0.97, 0.97, 0.96))
+
+## Every place except the one he is in, nearest first: {"name", "bearing" in degrees from north, "far" in units}.
+func places_near() -> Array:
+	var out := []
+	for m: Dictionary in places:
+		var d: Vector3 = m.at - p.gait.pos
+		if not m.get("here", false): out.append({"name": m.name, "bearing": rad_to_deg(atan2(d.x, -d.z)), "far": Vector2(d.x, d.z).length()})
+	out.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return a.far < b.far)
+	return out
 
 func _marker_main(c: Control) -> void: _marker(c, p.cam, get_viewport().get_visible_rect().size, 1.0)
 
@@ -185,12 +232,12 @@ func _marker(c: Control, cam: Camera3D, view: Vector2, size: float) -> void:
 	var ok := p.gun.ready_to_fire()
 	var r := 17.0 * size
 	c.draw_arc(at, r, 0, TAU, 40, Color(1, 1, 1, 0.75), 6.0 * size, true)
-	c.draw_arc(at, r, 0, TAU, 40, RED if ok else INK, 3.0 * size, true)
+	c.draw_arc(at, r, 0, TAU, 40, Color(0.76, 0.08, 0.10) if ok else LINE, 3.0 * size, true)
 	for a in 4:
 		var d := Vector2.from_angle(a * PI / 2)
-		c.draw_line(at + d * r * 0.75, at + d * r * 1.5, INK, 2.5 * size, true)
-	if ok: c.draw_circle(at, 7.0 * size, RED, true, -1.0, true)
-	else: c.draw_arc(at, 5.0 * size, 0, TAU, 20, INK, 2.0 * size, true)
+		c.draw_line(at + d * r * 0.75, at + d * r * 1.5, LINE, 2.5 * size, true)
+	if ok: c.draw_circle(at, 7.0 * size, Color(0.76, 0.08, 0.10), true, -1.0, true)
+	else: c.draw_arc(at, 5.0 * size, 0, TAU, 20, LINE, 2.0 * size, true)
 	if size == 1.0:
-		c.draw_rect(Rect2(at + Vector2(32, -17), Vector2(74, 34)), INK)
+		c.draw_rect(Rect2(at + Vector2(32, -17), Vector2(74, 34)), LINE)
 		_text(c, at + Vector2(32, 7), "%.1f m" % p.prediction.metres, 18, Color.WHITE, HORIZONTAL_ALIGNMENT_CENTER, 74)

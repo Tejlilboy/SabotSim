@@ -43,13 +43,14 @@ func _ready() -> void:
 	gait = SabotGait.new(rig.rig)
 	add_child(gun); gun.setup(rig)
 	add_child(noises); gun.shot.connect(noises.shot)
-	gun.shot.connect(func() -> void: Input.start_joy_vibration(0, 0.3, 0.9, 0.12))
+	gun.shot.connect(func() -> void: if Settings.on("rumble"): Input.start_joy_vibration(0, 0.3, 0.9, 0.12))
 	_pose_robot()
 	add_child(body); body.setup(rig, gait)
 	cam.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF; add_child(cam); cam.make_current()
 	inset_view.msaa_3d = Viewport.MSAA_4X; inset_view.size = Vector2i(400, 225); inset_view.render_target_update_mode = SubViewport.UPDATE_ALWAYS
 	inset_cam.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
 	inset_view.add_child(inset_cam); add_child(inset_view); inset_cam.make_current()
+	WorldLook.add_ink(cam, 11); WorldLook.add_ink(inset_cam, 12)
 	_click.stream = load("res://sounds/mode_switch.wav"); _click.volume_db = -10; _click.bus = "Interface"; add_child(_click)
 
 func place(p: Vector3, heading: float) -> void:
@@ -97,7 +98,7 @@ func quiet() -> void: _click.stop(); noises.silence(); gun.sound.silence()
 
 func _unhandled_input(e: InputEvent) -> void:
 	if e is InputEventMouseMotion and mode == Mode.FIRE and not free_cam and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
-		_mouse += Vector2(e.relative.x * 0.0016, -e.relative.y * 0.09)
+		_mouse += Vector2(e.relative.x * 0.0016, -e.relative.y * 0.09 * aim_way()) * aim_speed()
 		_mouse = _mouse.clamp(Vector2(-0.5, -25), Vector2(0.5, 25))
 	if e.is_echo() or not e.is_pressed(): return
 	var b: int = e.button_index if e is InputEventJoypadButton else -1
@@ -111,6 +112,9 @@ func _unhandled_input(e: InputEvent) -> void:
 	elif k == KEY_C: set_skin("redwhite" if skin == "camo" else "camo")
 	elif k == KEY_L: show_arc = not show_arc
 
+static func aim_speed() -> float: return 0.4 + 1.2 * float(Settings.value("aim_speed"))
+static func aim_way() -> float: return -1.0 if Settings.on("invert") else 1.0
+
 func _keys(neg: Key, plus: Key) -> float:
 	return float(Input.is_physical_key_pressed(plus)) - float(Input.is_physical_key_pressed(neg))
 
@@ -122,7 +126,8 @@ func read_input() -> void:
 	if mode == Mode.FIRE and not free_cam: r = Vector2(signf(r.x) * pow(absf(r.x), 1.7), signf(r.y) * pow(absf(r.y), 1.7))   # finer near the middle, for aiming
 	r += Vector2(_keys(KEY_LEFT, KEY_RIGHT), _keys(KEY_DOWN, KEY_UP))
 	r = r.clamp(-Vector2.ONE, Vector2.ONE)
-	turn = 0.0 if free_cam else r.x
+	if mode == Mode.FIRE and not free_cam: r *= aim_speed() * Vector2(1, aim_way())
+	turn = 0.0 if free_cam else clampf(r.x, -1.0, 1.0)
 	tilt = 0.0 if free_cam else r.y
 	var pull := Input.get_joy_axis(0, JOY_AXIS_TRIGGER_RIGHT)
 	var captured := Input.mouse_mode == Input.MOUSE_MODE_CAPTURED

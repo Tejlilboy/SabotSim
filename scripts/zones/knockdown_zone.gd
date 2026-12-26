@@ -81,6 +81,7 @@ func rebuild(s: Dictionary) -> bool:
 	for b: PropBody in s.bodies:
 		var d := b.home.origin - player.gait.pos
 		if Vector2(d.x, d.z).length() < 2.6: _pop("Step back first", player.gait.pos + Vector3(0, 3, 0), RED); return false
+	Debris.clear_near(s.bodies.map(func(b: PropBody) -> Vector3: return b.home.origin), 1.6)
 	for b: PropBody in s.bodies: b.put_back(); _to_rest.append(b)
 	_rest_ticks = 0
 	if s.machine: s.machine.reset()

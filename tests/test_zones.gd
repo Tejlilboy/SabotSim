@@ -10,7 +10,7 @@ func ticks(n: int) -> void:
 	for i in n: await physics_frame
 
 func _go() -> void:
-	Scores.keep = false; Sound.keep = false
+	Scores.keep = false; Sound.keep = false; Settings.keep = false
 	var only := OS.get_cmdline_user_args()
 	game = load("res://scenes/sandbox.tscn").instantiate(); root.add_child(game); game.hands_off(); await ticks(10)
 	for i in 5:
@@ -97,6 +97,13 @@ func _knock() -> void:
 		game.player.place(z.to_global(Vector3(0, 0, 4)), 0.0); var ok := z.rebuild(s); await ticks(240); var left := 0
 		for b: PropBody in s.bodies: if KnockdownZone.moved(b): left += 1
 		check((down > 0 or s.bodies.size() < 3) and ok and left == 0, "%s: %d of %d knocked down, %d out of place after rebuilding" % [s.name, down, s.bodies.size(), left])
+	# broken pieces must appear where the object stood, in every zone
+	for t: Zone in game.zones:
+		for kind: String in ["crate", "bottle", "tile"]:
+			Debris.clear(); await ticks(2); var b := t._drop(kind, Vector3(3, 0, 5)); await ticks(5); var at := b.global_position
+			b.smash(at, Vector3(0, 0, -0.1)); await ticks(3); var far := 0.0
+			for d: Node3D in Debris.all: far = maxf(far, d.global_position.distance_to(at))
+			check(Debris.all.size() > 0 and far < 1.5, "%s in %s breaks on the spot: pieces at most %.1f cm away" % [kind, t.name, far * 10])
 	var wall: Array = z.stacks.filter(func(s: Dictionary) -> bool: return s.name == "Tile wall")[0].bodies
 	wall[2].smash(wall[2].global_position, Vector3(0, 0, -0.1)); await ticks(300)
 	check(wall[8].broken or wall[8].global_position.y < wall[8].home.origin.y - 0.3, "a tile falls when the one under it breaks")

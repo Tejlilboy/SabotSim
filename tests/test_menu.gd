@@ -22,7 +22,7 @@ func go(to: String) -> void:
 	for i in 30: if on() != to: await press(JOY_BUTTON_DPAD_DOWN)
 
 func _go() -> void:
-	Scores.keep = false; Sound.keep = false
+	Scores.keep = false; Sound.keep = false; Settings.keep = false
 	game = load("res://scenes/sandbox.tscn").instantiate(); root.add_child(game); current_scene = game; await ticks(10)
 	var only := OS.get_cmdline_user_args()
 	for i in 3:
@@ -40,7 +40,9 @@ func _menu() -> void:
 	await ticks(5); await press(JOY_BUTTON_START); await press(JOY_BUTTON_B); check(not m.visible, "B closes it")
 	var mode := p.mode; var feel := p.feel
 	await press(JOY_BUTTON_START); await press(JOY_BUTTON_LEFT_SHOULDER); await press(JOY_BUTTON_X); check(p.mode == mode and p.feel == feel, "buttons do not reach the robot while it is open")
-	await go("Gravity: Floaty"); await press(JOY_BUTTON_DPAD_RIGHT); check(game.pull == 1, "right changes a setting"); await press(JOY_BUTTON_DPAD_LEFT); check(game.pull == 0, "left changes it back")
+	await go("Settings"); await press(JOY_BUTTON_A); check(m.page == "settings", "settings page opens"); await go("Gameplay"); await press(JOY_BUTTON_A); await go("Gravity: Floaty"); await press(JOY_BUTTON_DPAD_RIGHT); check(game.pull == 1, "right changes a setting"); await press(JOY_BUTTON_DPAD_LEFT); check(game.pull == 0, "left changes it back")
+	await press(JOY_BUTTON_B); check(m.page == "settings" and on() == "Gameplay", "B goes back one page, to the row he came from")
+	await _styles()
 	await go("Sound"); await press(JOY_BUTTON_A); check(m.page == "sound", "sound page opens"); await go("Cannon motors")
 	await push(JOY_AXIS_LEFT_X, -1.0); check(absf(Sound.value("Motors") - 0.55) < 0.001, "slider moves with the stick: %.2f" % Sound.value("Motors"))
 	Sound.change("Motors", 0.0); check(AudioServer.is_bus_mute(AudioServer.get_bus_index("Motors")) and not AudioServer.is_bus_mute(AudioServer.get_bus_index("Steps")), "a slider at zero silences only its own channel")
@@ -49,11 +51,35 @@ func _menu() -> void:
 	check(Sound.style == "howitzer" and p.gun.sound._tails[p.gun.sound._turn].playing, "all shot sounds can be picked and heard in the menu")
 	for id: String in m._pages:
 		m.show_page(id); await ticks(3); check(m._panel.size.y < 900 and m._panel.global_position.y >= 0, "page %s fits: %d of 900" % [id, m._panel.size.y])
-	m.show_page("sound"); await press(JOY_BUTTON_B); check(m.page == "main" and on() == "Sound", "B goes back a page"); await press(JOY_BUTTON_START); check(not m.visible, "Menu closes it")
+	m.show_page("sound"); await press(JOY_BUTTON_B); check(m.page == "settings" and on() == "Sound", "B goes back a page"); await press(JOY_BUTTON_START); check(not m.visible, "Menu closes it")
 	Sound.reset(); Sound._apply()
-	for l: String in ShotSound.LAYERS:
+	for l: String in ["crack", "boom", "clunk", "tail"]:
 		for s: String in ShotSound.STYLES:
-			for n in ShotSound.LAYERS[l][0]: if not ResourceLoader.exists("res://sounds/shot_%s_%s_%d.wav" % [s, l, n + 1]): check(false, "missing sound %s %s" % [s, l])
+			for n in ShotSound.TAKES[s][l]: if not ResourceLoader.exists("res://sounds/shot_%s_%s_%d.wav" % [s, l, n + 1]): check(false, "missing sound %s %s" % [s, l])
+
+func _styles() -> void:
+	var m := game.menu; await go("Display"); await press(JOY_BUTTON_A); await go("World style: Grey studio")
+	for id: String in ["pencil", "dark", "grey"]:
+		await press(JOY_BUTTON_DPAD_RIGHT); var s: Dictionary = WorldLook.STYLES[id]
+		check(WorldLook.now == id and on() == "World style: " + s.name and game.player.cam.get_child(0).visible == s.outline and SabotHud.PAPER == SabotHud.THEMES[s.hud].paper, "style %s switches live and stays on its row" % s.name)
+	await press(JOY_BUTTON_B)
+	# choices survive a restart (own file, so the real one is left alone)
+	Settings.file = "user://test_settings.json"; Settings.keep = true; Settings.change("style", "dark"); Settings.change("pull", 2); Settings.change("invert", true); Settings.save(); Settings._v = {}
+	check(Settings.value("style") == "dark" and Settings.value("pull") is int and Settings.value("pull") == 2 and Settings.on("invert") and Settings.on("vsync"), "settings are saved and read back")
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(Settings.file)); Settings.keep = false; Settings._v = {}
+	# howitzer variants: all are used, never the same one twice in a row
+	var snd := game.player.gun.sound; var seen := {}; var twice := 0; var last := 0
+	for i in 240:
+		var n := snd.pick("boom"); seen[n] = true; if n == last: twice += 1
+		last = n
+	check(seen.size() >= 10 and twice == 0, "%d howitzer booms take turns, %d repeats" % [seen.size(), twice])
+	# compass: from the range, the yard lies west and the course east
+	var got := {}
+	for p: Dictionary in game.hud.places_near(): got[p.name] = p.bearing
+	game.travel(0); await ticks(2); m.close(); await ticks(5); got = {}
+	for p: Dictionary in game.hud.places_near(): got[p.name] = p.bearing
+	check(got.size() == 2 and absf(got.Yard + 90) < 8 and absf(got.Course - 90) < 8, "compass points at the other zones: %s" % got)
+	await press(JOY_BUTTON_BACK); check(m.visible and m.page == "help", "View opens the help page"); await press(JOY_BUTTON_B)
 
 ## Shot objects must travel about as far as they really would, in every gravity.
 func _knocks(heavy: bool) -> void:

@@ -45,7 +45,7 @@ func _solid(mesh: Mesh, shape: Shape3D, at: Transform3D, color: Color, seen := t
 	var c := CollisionShape3D.new(); c.shape = shape; b.add_child(c)
 	if seen:
 		var m := MeshInstance3D.new(); m.mesh = mesh
-		var mat := StandardMaterial3D.new(); mat.albedo_color = color; mat.roughness = 0.95; m.material_override = mat; b.add_child(m)
+		m.material_override = WorldLook.paint(color); b.add_child(m)
 	add_child(b)
 
 func _box(size: Vector3, at: Vector3, color := STONE, seen := true, turned := Vector3.ZERO) -> void:
@@ -60,7 +60,7 @@ func _ramp(w: float, h: float, length: float, at: Vector3, flip := false) -> voi
 
 func _sign(text: String, at: Vector3, size := 1.0, turned := 0.0, color := PALE) -> Label3D:
 	var l := Label3D.new(); l.text = text; l.font = load("res://fonts/ChakraPetch.ttf"); l.font_size = 96; l.pixel_size = 0.006 * size; l.outline_size = 14; l.outline_modulate = Color(0.1, 0.1, 0.12, 0.7); l.modulate = color
-	l.double_sided = false; l.position = at; l.rotation.y = turned; add_child(l); return l
+	l.double_sided = false; l.render_priority = 126; l.outline_render_priority = 125; l.position = at; l.rotation.y = turned; add_child(l); return l
 
 ## Short text that floats up from a hit and fades.
 func _pop(text: String, at: Vector3, color := PALE) -> void:

@@ -10,7 +10,7 @@ func _bar() -> Rect2: return Rect2(size.x - BAR - 70, size.y / 2 - 5, BAR, 10)
 
 func _draw() -> void:
 	var v: float = read.call(); var b := _bar()
-	draw_rect(b, Color(0, 0, 0, 0.14)); draw_rect(Rect2(b.position, Vector2(b.size.x * v, b.size.y)), SabotHud.RED)
+	draw_rect(b, Color(SabotHud.INK, 0.16)); draw_rect(Rect2(b.position, Vector2(b.size.x * v, b.size.y)), SabotHud.RED)
 	draw_rect(Rect2(b.position.x + b.size.x * v - 4, b.position.y - 5, 8, 20), SabotHud.INK)
 	draw_string(get_theme_font("font"), Vector2(size.x - 60, size.y / 2 + 7), "%d" % roundi(v * 100), HORIZONTAL_ALIGNMENT_RIGHT, 46, 18, SabotHud.INK)
 

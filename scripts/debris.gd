@@ -13,9 +13,14 @@ static func add(to: Node, size: Vector3, at: Transform3D, kg: float, kind: Strin
 	b.mass = maxf(kg, 0.001); b.collision_layer = Props.LOOSE; b.collision_mask = Props.WORLD | Props.LOOSE | Props.SABOT; b.physics_material_override = p.surface; b.continuous_cd = true
 	var c := CollisionShape3D.new(); var s := BoxShape3D.new(); s.size = size; c.shape = s; b.add_child(c)
 	b._mesh = MeshInstance3D.new(); var m := BoxMesh.new(); m.size = size; b._mesh.mesh = m; b._mesh.material_override = p.look; b.add_child(b._mesh)
-	b.transform = at; to.add_child(b); b.linear_velocity = vel; b.angular_velocity = Vector3(randf_range(-6, 6), randf_range(-6, 6), randf_range(-6, 6))
+	to.add_child(b); b.global_transform = at; b.reset_physics_interpolation(); b.linear_velocity = vel; b.angular_velocity = Vector3(randf_range(-6, 6), randf_range(-6, 6), randf_range(-6, 6))
 	all.append(b)
 	while all.size() > MOST: (all.pop_front() as Node).queue_free()
+
+## Sweeps the pieces away around some objects that are about to be put back.
+static func clear_near(spots: Array, reach: float) -> void:
+	for b: Node3D in all.duplicate():
+		if spots.any(func(s: Vector3) -> bool: return s.distance_to(b.global_position) < reach): all.erase(b); b.queue_free()
 
 static func clear() -> void:
 	for b: Node in all: b.queue_free()

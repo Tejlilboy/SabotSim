@@ -32,7 +32,8 @@ Tejwant does the hardware and the direction. You write the code. Explain what ch
 | `scripts/sabot_player.gd` | Driver input, walk and fire modes, chase and Sense cameras |
 | `scripts/sabot_gun.gd`, `ballistics.gd`, `data/tuning.json` | Wheels, gels, marks, landing prediction, and all their numbers |
 | `scripts/hud.gd` | The approved HUD, each part drawn in its own rectangle. The feet and twist picture is the real model from above: he found a drawn diagram too basic |
-| `scripts/world_look.gd` | Light, sky and floor until the world styles exist |
+| `scripts/world_look.gd`, `shaders/` | **World styles**: one entry in `WorldLook.STYLES` is a complete style. Give every new world object its material with `WorldLook.paint()`, or it will not follow the style |
+| `scripts/settings.gd` | Saved choices (`user://settings.json`). `Sandbox.CONTROLS` fills the help page: keep it up to date |
 | `scripts/props.gd`, `prop_body.gd`, `debris.gd` | Table of materials and loose objects, how they sound and break, capped fading pieces |
 | `scripts/machines.gd`, `machine.gd`, `plate.gd` | Things with joints: steel plate, swinging target, wrecking ball, seesaw |
 | `scripts/hit_sounds.gd`, `source/sounds/make_hits.py` | Impact sounds per material, and the script that made the new ones |
@@ -147,13 +148,14 @@ Provide a sandbox reset in the pause menu and on D-pad left.
 - Sense camera is the `sense_cam` node on the gun, looking along the barrel, about 62 degrees horizontal field of view.
 - 3rd person camera is smooth and damped, frames Sabot slightly above center, and never goes through objects.
 - **World style is a setting with three choices, switchable live without restarting.** Plain white was dropped because it tires the eyes.
-  1. **Pencil (default)**, `style_pencil.png`: grey paper, graphite outlines and hatching on the world, white chalk on lit faces, muted red-pencil targets. Sabot stays in full color with pencil outlines.
-  2. **Grey studio**, `style_grey.png`: plain mid-grey world, soft shadows.
+  1. **Pencil**, `style_pencil.png`: grey paper, graphite outlines and hatching on the world, white chalk on lit faces, muted red-pencil targets. Sabot stays in full color with pencil outlines.
+  2. **Grey studio (default, his choice in v0.8)**, `style_grey.png`: plain mid-grey world, soft shadows.
   3. **Dark range**, `style_dark.png`: charcoal world with warm range lights.
 - Keep each style in one resource (colors, lights, fog, materials, HUD theme) so adding a fourth is easy. The HUD is dark text on light panels for Pencil, light text on dark panels for the other two.
 - Pencil shader: outlines from depth and normals. **Anchor the hatching and paper grain to world surfaces** (triplanar), not to the screen, or it will swim when the camera moves. Apply the style in the Sense view too. Watch the frame rate with both views on.
 - **He dislikes heavy fog.** Keep the view open to the far end of the map in every style.
 - Keep the floor grid faint in every style. Red accents and Chakra Petch throughout.
+- Compass (v0.8): slim strip with N/E/S/W, heading in the middle, and amber markers with distance to the other zones. Nothing may cover it: help text belongs in the menu.
 - HUD: mode, shots left, wheel state, compass heading, body twist dial with amber ends, foot contacts while walking.
 - Default skin is camo. Red and white is a setting.
 
@@ -213,7 +215,7 @@ Build it from reusable pieces, one scene per object, so adding more later is qui
 
 His verdict on v0.4: firing "sounds like somebody hitting a bass drum", and the motor spinning gets annoying fast. He wants a punchy, howitzer-like shot. Reworked in v0.7, waiting for his verdict:
 
-- **Shot in layers** (`shot_sound.gd`): crack, boom, breech clunk, 1 to 3 second rumble, with random takes. Other sounds dip briefly, and rapid fire shares one rumble. Noise leads the boom: a clean low tone is what sounded like a drum.
+- **Shot in layers** (`shot_sound.gd`): crack, boom, breech clunk, 1 to 3 second rumble, with random takes: the field howitzer has 12 booms, he asked for at least 10. Takes are dealt like shuffled cards. Other sounds dip briefly, and rapid fire shares one rumble. Noise leads the boom: a clean low tone is what sounded like a drum.
 - **Three shots** in `ShotSound.STYLES`: Field howitzer (default), Tank gun, Scaled-down howitzer. All made by `source/sounds/make_cannon.py`, which holds their numbers in one table. If they do not sound real enough, the next step is free recordings.
 - **Motors** (`robot_sound.gd`): whine while spinning up, then a very quiet hum, a small dip on each shot. Footsteps and leg servos live there too.
 - **Settings** (`sound.gd`): one table makes the sliders, saved values (`user://sound.json`) and channels. He wants many audio aspects adjustable one by one.

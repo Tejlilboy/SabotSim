@@ -1,6 +1,6 @@
 class_name GameMenu
 extends CanvasLayer
-## Pause menu: fast travel, resets, settings and the sound page. Works with controller, keyboard and mouse.
+## Pause menu: fast travel, resets, settings and help. Works with controller, keyboard and mouse.
 ## Controller: stick or D-pad moves, left and right change a setting, A chooses, B goes back, Menu closes.
 
 const FIRST_WAIT := 0.35      # holding a direction: first pause, then steps
@@ -8,8 +8,9 @@ const NEXT_WAIT := 0.09
 var game: Sandbox
 var page := ""
 var _panel := PanelContainer.new()
+var _box := StyleBoxFlat.new()
 var _shade := ColorRect.new()
-var _pages := {}    # name -> {"box", "rows": [{"node", "text", "change"}]}
+var _pages := {}    # name -> {"box", "parent", "rows": [{"node", "text", "change", "to"}]}
 var _building := ""
 var _held := Vector2i.ZERO
 var _wait := 0.0
@@ -20,10 +21,15 @@ func setup(g: Sandbox) -> void:
 	game = g; layer = 5; process_mode = Node.PROCESS_MODE_ALWAYS
 	for s: Array in [[_move, "ui_move"], [_press, "ui_press"]]: s[0].stream = load("res://sounds/%s.wav" % s[1]); s[0].bus = "Interface"; s[0].volume_db = -8; add_child(s[0])
 	_shade.color = Color(0.05, 0.06, 0.08, 0.45); _shade.set_anchors_preset(Control.PRESET_FULL_RECT); add_child(_shade)
-	var box := StyleBoxFlat.new(); box.bg_color = Color(0.97, 0.97, 0.96, 0.97); box.border_color = SabotHud.RED; box.border_width_top = 4; box.set_content_margin_all(26)
-	_panel.add_theme_stylebox_override("panel", box); add_child(_panel)
-	_main_page(); _sound_page()
+	_box.border_width_top = 4; _box.set_content_margin_all(26); _panel.add_theme_stylebox_override("panel", _box); add_child(_panel)
+	_build()
 	hide()
+
+func _build() -> void:
+	for k: String in _pages: _pages[k].box.queue_free()
+	_pages = {}
+	_box.bg_color = Color(SabotHud.PAPER, 0.97); _box.border_color = SabotHud.RED
+	_main_page(); _settings_page(); _display_page(); _sound_page(); _play_page(); _help_page()
 
 func _main_page() -> void:
 	_page("main", "Sabot Simulator")
@@ -33,57 +39,94 @@ func _main_page() -> void:
 	_title("Put back", 18)
 	_button("This zone", func() -> void: game.reset_zone(); close())
 	_button("Everything", func() -> void: game.reset_all(); close())
-	_title("Settings", 18)
-	_button("Sound", show_page.bind("sound"))
+	_title("Game", 18)
+	_link("Settings", "settings")
+	_button("Quit", func() -> void: game.remember(); game.get_tree().quit())
+
+func _settings_page() -> void:
+	_page("settings", "Settings", "main")
+	_link("Display", "display"); _link("Sound", "sound"); _link("Gameplay", "play"); _link("Help and controls", "help")
+
+func _display_page() -> void:
+	_page("display", "Display", "settings")
+	_title("World", 18)
+	_option(func() -> String: return "World style: " + WorldLook.STYLES[WorldLook.now].name, func(d: int) -> void: game.set_style(_next(WorldLook.STYLES.keys(), WorldLook.now, d)))
+	_option(func() -> String: return "Sabot's skin: " + ("Camo" if game.player.skin == "camo" else "Red and white"), func(d: int) -> void: game.player.set_skin(_next(SabotRig.SKINS.keys(), game.player.skin, d)))
+	_option(func() -> String: return "Aim arc: " + _yes(game.player.show_arc), func(_d: int) -> void: game.player.show_arc = not game.player.show_arc)
+	_title("Screen", 18)
+	_switch("Full screen", "fullscreen"); _switch("V-sync", "vsync")
+	_option(func() -> String: return "Smooth edges: " + ["off", "2x", "4x", "8x"][Settings.value("smooth")], func(d: int) -> void: Settings.change("smooth", posmod(int(Settings.value("smooth")) + d, 4)); game.apply_screen())
+	_switch("Show frame rate", "fps")
+
+func _play_page() -> void:
+	_page("play", "Gameplay", "settings")
+	_title("World", 18)
 	_option(func() -> String: return "Gravity: " + Sandbox.GRAVITY[game.pull][0], func(d: int) -> void: game.set_pull(posmod(game.pull + d, Sandbox.GRAVITY.size())))
+	_option(func() -> String: return "Heavy round: " + _yes(game.player.gun.heavy), func(_d: int) -> void: game.player.gun.heavy = not game.player.gun.heavy)
+	_title("Driving", 18)
 	_option(func() -> String: return "Feel: " + game.player.feel.capitalize(), func(_d: int) -> void: game.player.feel = "arcade" if game.player.feel == "real" else "real"; game.player.gait.set_feel(game.player.feel))
-	_option(func() -> String: return "Skin: " + game.player.skin.capitalize(), func(d: int) -> void: game.player.set_skin(_next(SabotRig.SKINS.keys(), game.player.skin, d)))
-	_option(func() -> String: return "Aim arc: " + ("on" if game.player.show_arc else "off"), func(_d: int) -> void: game.player.show_arc = not game.player.show_arc)
-	_button("Quit", func() -> void: game.get_tree().quit())
+	_slider("Aim speed", func() -> float: return Settings.value("aim_speed"), func(v: float) -> void: Settings.change("aim_speed", v))
+	_switch("Flip aim up and down", "invert"); _switch("Controller rumble", "rumble")
+
+func _help_page() -> void:
+	_page("help", "Help and controls", "settings")
+	var g := GridContainer.new(); g.columns = 3; g.add_theme_constant_override("h_separation", 34); g.add_theme_constant_override("v_separation", 5); _pages["help"].box.add_child(g)
+	for r: Array in [["", "Xbox controller", "Keyboard and mouse"]] + Sandbox.CONTROLS:
+		for i in 3: g.add_child(_label(r[i], 18, SabotHud.RED if r[0] == "" else (SabotHud.INK if i == 0 else Color(SabotHud.INK, 0.72))))
 
 func _sound_page() -> void:
-	_page("sound", "Sound")
-	_button("Back", show_page.bind("main"))
+	_page("sound", "Sound", "settings")
 	_title("Volume", 18)
-	for v: Array in Sound.VOLUMES: _slider(v)
+	for v: Array in Sound.VOLUMES: _slider(v[1], Sound.value.bind(v[0]), func(to: float) -> void: Sound.change(v[0], to))
 	_title("Cannon shot", 18)
 	_option(func() -> String: return "Shot: " + ShotSound.STYLES[Sound.style], func(d: int) -> void: Sound.style = _next(ShotSound.STYLES.keys(), Sound.style, d); game.player.gun.sound.fire())
-	for v: Array in Sound.SHOT: _slider(v)
+	for v: Array in Sound.SHOT: _slider(v[1], Sound.value.bind(v[0]), func(to: float) -> void: Sound.change(v[0], to))
 	_button("Fire a test shot", func() -> void: game.player.gun.sound.fire())
 	_button("Back to normal", func() -> void: Sound.reset(); Sound._apply())
 
+static func _yes(v: bool) -> String: return "on" if v else "off"
 static func _next(all: Array, now: String, d: int) -> String: return all[posmod(all.find(now) + d, all.size())]
 
 # --- building blocks -------------------------------------------------------------------------------------------------
-func _page(id: String, title: String) -> void:
+func _page(id: String, title: String, parent := "") -> void:
 	var b := VBoxContainer.new(); b.add_theme_constant_override("separation", 5); b.hide(); _panel.add_child(b)
-	_building = id; _pages[id] = {"box": b, "rows": []}; _title(title, 30)
+	_building = id; _pages[id] = {"box": b, "parent": parent, "rows": []}; _title(title, 30)
+	if parent: _button("Back", back)
 
 func _title(t: String, size: int) -> void:
-	var l := Label.new(); l.text = t; var s := LabelSettings.new(); s.font = load("res://fonts/ChakraPetch.ttf"); s.font_size = size; s.font_color = SabotHud.RED if size > 20 else Color(0.35, 0.37, 0.40); l.label_settings = s; _pages[_building].box.add_child(l)
+	_pages[_building].box.add_child(_label(t, size, SabotHud.RED if size > 20 else Color(SabotHud.INK, 0.65)))
+
+func _label(t: String, size: int, color: Color) -> Label:
+	var l := Label.new(); l.text = t; var s := LabelSettings.new(); s.font = load("res://fonts/ChakraPetch.ttf"); s.font_size = size; s.font_color = color; l.label_settings = s; return l
 
 func _row(b: Button, text: Callable, change := Callable()) -> void:
 	b.custom_minimum_size = Vector2(440, 36); b.alignment = HORIZONTAL_ALIGNMENT_LEFT
 	b.add_theme_font_override("font", load("res://fonts/ChakraPetch.ttf")); b.add_theme_font_size_override("font_size", 19)
-	for state: Array in [["normal", Color(0, 0, 0, 0.05)], ["hover", Color(0, 0, 0, 0.12)], ["pressed", Color(0.72, 0.07, 0.10, 0.35)], ["focus", Color(0, 0, 0, 0)]]:
+	for state: Array in [["normal", Color(SabotHud.INK, 0.06)], ["hover", Color(SabotHud.INK, 0.14)], ["pressed", Color(SabotHud.RED, 0.35)], ["focus", Color(0, 0, 0, 0)]]:
 		var s := StyleBoxFlat.new(); s.bg_color = state[1]; s.content_margin_left = 14; s.set_corner_radius_all(4)
 		if state[0] == "focus": s.set_border_width_all(3); s.border_color = SabotHud.RED
 		b.add_theme_stylebox_override(state[0], s)
 	for c: String in ["font_color", "font_hover_color", "font_focus_color", "font_hover_pressed_color", "font_pressed_color"]: b.add_theme_color_override(c, SabotHud.INK)
-	_pages[_building].box.add_child(b); _pages[_building].rows.append({"node": b, "text": text, "change": change})
+	_pages[_building].box.add_child(b); _pages[_building].rows.append({"node": b, "text": text, "change": change, "to": ""})
 
 func _button(text: String, act: Callable) -> void:
 	var b := Button.new(); b.pressed.connect(func() -> void: _press.play(); act.call(); refresh())
 	_row(b, func() -> String: return text)
+
+func _link(text: String, to: String) -> void:
+	_button(text, show_page.bind(to)); _pages[_building].rows[-1].to = to
+
+func _switch(text: String, key: String) -> void:
+	_option(func() -> String: return "%s: %s" % [text, _yes(Settings.on(key))], func(_d: int) -> void: Settings.change(key, not Settings.on(key)); game.apply_screen())
 
 ## A setting with a few choices: A steps on, left and right go both ways.
 func _option(text: Callable, change: Callable) -> void:
 	var b := Button.new(); b.pressed.connect(func() -> void: _press.play(); change.call(1); refresh())
 	_row(b, func() -> String: return "%s" % text.call(), change)
 
-func _slider(v: Array) -> void:
-	var s := MenuSlider.new(); s.read = Sound.value.bind(v[0]); s.write = func(to: float) -> void: Sound.change(v[0], to)
-	_row(s, func() -> String: return v[1], func(d: int) -> void: s.nudge(d * 0.05))
+func _slider(text: String, read: Callable, write: Callable) -> void:
+	var s := MenuSlider.new(); s.read = read; s.write = write
+	_row(s, func() -> String: return text, func(d: int) -> void: s.nudge(d * 0.05))
 
 # --- showing ---------------------------------------------------------------------------------------------------------
 func refresh() -> void:
@@ -96,22 +139,28 @@ func show_page(id: String) -> void:
 	refresh()
 	_panel.reset_size(); _panel.set_anchors_and_offsets_preset(Control.PRESET_CENTER); _panel.grow_horizontal = Control.GROW_DIRECTION_BOTH; _panel.grow_vertical = Control.GROW_DIRECTION_BOTH
 	var rows: Array = _pages[id].rows; var to: Button = rows[0].node
-	if from == "sound" and id == "main":
-		for r: Dictionary in rows: if r.node.text == "Sound": to = r.node
+	for r: Dictionary in rows: if from and r.to == from: to = r.node      # coming back: stay on the row he came from
 	to.grab_focus()
 
-func open() -> void:
-	show(); get_tree().paused = true; Input.mouse_mode = Input.MOUSE_MODE_VISIBLE; page = ""; show_page("main")
+## New colors after a change of world style. Stays on the same row.
+func restyle() -> void:
+	var at: int = _pages[page].rows.find(_current()) if _pages.has(page) else 0
+	_build()
+	if not visible: return
+	var keep_page := page; page = ""; show_page(keep_page); _pages[page].rows[maxi(at, 0)].node.grab_focus()
+
+func open(at := "main") -> void:
+	show(); get_tree().paused = true; Input.mouse_mode = Input.MOUSE_MODE_VISIBLE; page = ""; show_page(at)
 	_held = _direction(); _wait = FIRST_WAIT     # a stick already held while walking does not move the menu at once
 	Input.stop_joy_vibration(0)
 
 func close() -> void:
-	Sound.save(); hide(); get_tree().paused = false
+	Sound.save(); game.remember(); hide(); get_tree().paused = false
 	if DisplayServer.get_name() != "headless": Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 
 func back() -> void:
 	if page == "main": close()
-	else: _press.play(); Sound.save(); show_page("main")
+	else: _press.play(); Sound.save(); show_page(_pages[page].parent)
 
 # --- input -----------------------------------------------------------------------------------------------------------
 func _input(e: InputEvent) -> void:
@@ -123,7 +172,7 @@ func _input(e: InputEvent) -> void:
 		match e.button_index:
 			JOY_BUTTON_A: _choose()
 			JOY_BUTTON_B: back()
-			JOY_BUTTON_START: close()
+			JOY_BUTTON_START, JOY_BUTTON_BACK: close()
 	elif e is InputEventKey and e.pressed:
 		var way: Vector2i = {KEY_UP: Vector2i.UP, KEY_DOWN: Vector2i.DOWN, KEY_LEFT: Vector2i.LEFT, KEY_RIGHT: Vector2i.RIGHT}.get(e.keycode, Vector2i.ZERO)
 		if way != Vector2i.ZERO: get_viewport().set_input_as_handled(); _step(way)

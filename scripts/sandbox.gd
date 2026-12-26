@@ -4,36 +4,67 @@ extends Node3D
 
 ## Add a line and the zone appears on the map, in fast travel and in the reset list.
 const ZONES := [
-	{"title": "Firing range", "script": preload("res://scripts/zones/range_zone.gd"), "at": Vector3(0, 0, 0)},
-	{"title": "Knockdown yard", "script": preload("res://scripts/zones/knockdown_zone.gd"), "at": Vector3(-58, 0, 0)},
-	{"title": "Obstacle course", "script": preload("res://scripts/zones/course_zone.gd"), "at": Vector3(42, 0, 0)},
+	{"title": "Firing range", "short": "Range", "script": preload("res://scripts/zones/range_zone.gd"), "at": Vector3(0, 0, 0)},
+	{"title": "Knockdown yard", "short": "Yard", "script": preload("res://scripts/zones/knockdown_zone.gd"), "at": Vector3(-58, 0, 0)},
+	{"title": "Obstacle course", "short": "Course", "script": preload("res://scripts/zones/course_zone.gd"), "at": Vector3(42, 0, 0)},
 ]
 ## True small-scale gravity looks sped up on a robot this big on screen. Tejwant picked Floaty. Falls take 1/sqrt(share) as long.
 const GRAVITY := [["Floaty", 0.2], ["Soft", 0.4], ["True scale", 1.0]]
-const HELP := "Left stick / WASD: walk     Right stick / arrows / mouse: turn or aim     LB / Space: fire mode     RT / left click: fire (half pull or right click: spin wheels)
-A / X: action     Y / Q: swap views     Right stick click / V: free cam     D-pad up, down / R, E: zoom     B / T: reload     Left stick click / H: heavy round
-Menu / Esc: menu     RB / Tab: next zone     D-pad left / Backspace: reset zone     D-pad right / G: gravity     L: aim arc     View / F1: hide this"
+## The help page in the menu: what, controller, keyboard and mouse.
+const CONTROLS := [
+	["Walk", "Left stick", "W A S D"], ["Turn, or aim in fire mode", "Right stick", "Arrow keys or mouse"], ["Fire mode on or off", "LB", "Space"],
+	["Spin up the wheels", "RT half way", "Right click"], ["Fire", "RT all the way", "Left click or Enter"], ["Reload", "B", "T"], ["Heavy round", "Left stick click", "H"],
+	["Do what the screen offers", "A", "X"], ["Swap the two views", "Y", "Q"], ["Free camera", "Right stick click", "V"], ["Zoom", "D-pad up, down", "R, E"],
+	["Next zone", "RB", "Tab"], ["Put this zone back", "D-pad left", "Backspace"], ["Change gravity", "D-pad right", "G"], ["Real or arcade feel", "X", "F"],
+	["Change skin", "", "C"], ["Aim arc", "", "L"], ["Full screen", "", "F11"], ["Menu", "Menu", "Esc"], ["This page", "View", "F1"],
+]
 var player := SabotPlayer.new()
 var hud := SabotHud.new()
 var menu := GameMenu.new()
 var zones := []
 var zone: Zone
 var pull := 0
-var help_on := true
 
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_PAUSABLE
+	WorldLook.now = Settings.value("style")
 	WorldLook.add_to(self)
 	var base := Zone.new(); add_child(base); base._box(Vector3(3000, 2, 3000), Vector3(0, -1, 0), Color.WHITE, false)
 	for z: Dictionary in ZONES:
 		var n: Zone = z.script.new(); n.name = z.title.replace(" ", ""); n.player = player; n.position = z.at
 		add_child(n); n.build(); zones.append(n)
 		n._sign(z.title, Vector3(0, 0.03, 6.5), 1.6).rotation = Vector3(-PI / 2, 0, 0)
+		for lamp: Vector3 in [Vector3(-10, 13, -8), Vector3(10, 13, -24)]: WorldLook.add_lamp(self, z.at + lamp)
+		hud.places.append({"name": z.short, "at": z.at + Vector3(7.5 if n is CourseZone else 0.0, 0, 0)})
 	zone = zones[0]
 	add_child(player); add_child(hud); hud.setup(player)
 	add_child(menu); menu.setup(self)
-	set_pull(0); travel(0)
+	apply_settings(); travel(0)
 	if DisplayServer.get_name() != "headless": Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+
+func apply_settings() -> void:
+	set_pull(clampi(Settings.value("pull"), 0, GRAVITY.size() - 1)); player.show_arc = Settings.on("arc")
+	player.feel = "arcade" if Settings.value("feel") == "arcade" else "real"; player.gait.set_feel(player.feel)
+	if SabotRig.SKINS.has(Settings.value("skin")) and Settings.value("skin") != player.skin: player.set_skin(Settings.value("skin"))
+	apply_screen()
+
+func apply_screen() -> void:
+	var smooth: Viewport.MSAA = [Viewport.MSAA_DISABLED, Viewport.MSAA_2X, Viewport.MSAA_4X, Viewport.MSAA_8X][clampi(Settings.value("smooth"), 0, 3)]
+	get_viewport().msaa_3d = smooth; player.inset_view.msaa_3d = smooth
+	if DisplayServer.get_name() == "headless": return
+	var full := DisplayServer.window_get_mode() in [DisplayServer.WINDOW_MODE_FULLSCREEN, DisplayServer.WINDOW_MODE_EXCLUSIVE_FULLSCREEN]
+	if full != Settings.on("fullscreen"): DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_FULLSCREEN if Settings.on("fullscreen") else DisplayServer.WINDOW_MODE_WINDOWED)
+	if Settings.keep: DisplayServer.window_set_vsync_mode(DisplayServer.VSYNC_ENABLED if Settings.on("vsync") else DisplayServer.VSYNC_DISABLED)
+
+func set_style(id: String) -> void: WorldLook.use(id); menu.restyle()
+
+## Stores the choices, also the ones made with buttons while driving.
+func remember() -> void:
+	for c: Array in [["style", WorldLook.now], ["skin", player.skin], ["arc", player.show_arc], ["feel", player.feel], ["pull", pull]]: Settings.change(c[0], c[1])
+	Settings.save()
+
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_WM_CLOSE_REQUEST and is_node_ready(): remember(); Sound.save()
 
 func hands_off() -> void:
 	player.set_process(false); player.set_process_unhandled_input(false); hud.set_process(false); set_process_unhandled_input(false)
@@ -72,11 +103,12 @@ func _unhandled_input(e: InputEvent) -> void:
 	elif b == JOY_BUTTON_RIGHT_SHOULDER or k == KEY_TAB: travel((zones.find(zone) + 1) % zones.size())
 	elif b == JOY_BUTTON_DPAD_LEFT or k == KEY_BACKSPACE: reset_zone()
 	elif b == JOY_BUTTON_DPAD_RIGHT or k == KEY_G: set_pull((pull + 1) % GRAVITY.size())
-	elif b == JOY_BUTTON_BACK or k == KEY_F1: help_on = not help_on
+	elif b == JOY_BUTTON_BACK or k == KEY_F1: menu.open("help")
+	elif k == KEY_F11: Settings.change("fullscreen", not Settings.on("fullscreen")); apply_screen()
 	elif e is InputEventMouseButton: Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 
 func _process(_dt: float) -> void:
 	hud.note.text = "%s     %s     Gravity: %s%s" % [ZONES[zones.find(zone)].title, player.feel.capitalize(), GRAVITY[pull][0], "     FREE CAM" if player.free_cam else ""]
-	if help_on: hud.note.text += "\n" + HELP
+	for i in zones.size(): hud.places[i].here = zones[i] == zone
 	hud.status = zone.status()
 	var a := zone.action(); hud.prompt = a.text if a else ""

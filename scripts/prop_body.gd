@@ -20,10 +20,10 @@ func setup(k: String, d: Dictionary, p: Dictionary) -> void:
 	if d.has("com"): center_of_mass_mode = CENTER_OF_MASS_MODE_CUSTOM; center_of_mass = Vector3(0, d.com, 0)
 	if d.shape == "ball": angular_damp = 0.4
 	var mi := MeshInstance3D.new(); mi.mesh = p.mesh; mi.material_override = p.look; add_child(mi)
-	if k in ["foam_brick", "foam_plank", "tile", "crate"]: _count += 1; mi.material_override = Props.shade(k, (_count * 7) % 4)
+	if k in ["foam_brick", "foam_plank", "tile", "crate"]: _count += 1; mi.material_override = Props.shade(k, hash(_count * 7919) % 4)
 	_air = Props.air(d); _air_spin = _air * Props.height(k) * 0.2
 	for e: Array in p.extra:
-		var x := MeshInstance3D.new(); x.mesh = e[0]; var m := StandardMaterial3D.new(); m.albedo_color = e[1]; m.roughness = 0.6; x.material_override = m; add_child(x)
+		var x := MeshInstance3D.new(); x.mesh = e[0]; x.material_override = WorldLook.paint(e[1], 0.6); add_child(x)
 	for s: Variant in p.shapes:
 		var c := CollisionShape3D.new(); c.shape = s[0] if s is Array else s
 		if s is Array: c.position = s[1]
@@ -61,12 +61,13 @@ func smash(at: Vector3, impulse: Vector3) -> void:
 	var n: Array = data.breaks.into; var s: Array = data.size
 	var size := Vector3(s[0], s[1], s[2]) if data.shape == "box" else Vector3(s[0] * 1.5, s[-1], s[0] * 1.5)
 	var part := Vector3(size.x / n[0], size.y / n[1], size.z / n[2])
+	var kick := impulse.normalized() if impulse != Vector3.ZERO else Vector3.ZERO     # pieces also burst out along the hit, so they do not stay wedged where they were
 	for x in n[0]:
 		for y in n[1]:
 			for z in n[2]:
 				var o := Vector3((x + 0.5) * part.x, (y + 0.5) * part.y, (z + 0.5) * part.z) - size / 2
 				var where := global_transform * Transform3D(Basis.IDENTITY, o)
-				Debris.add(get_parent(), part * 0.94, where, mass / (n[0] * n[1] * n[2]), kind, linear_velocity + (where.origin - at).normalized() * 6.0 + impulse / maxf(mass, 0.02) * 0.15)
+				Debris.add(get_parent(), part * 0.88, where, mass / (n[0] * n[1] * n[2]), kind, linear_velocity + (where.origin - at).normalized() * 6.0 + kick * randf_range(4.0, 10.0) + impulse / maxf(mass, 0.02) * 0.15)
 	_wake_neighbours()
 	_present(false)
 	smashed.emit()

@@ -45,10 +45,7 @@ static func make(kind: String) -> PropBody:
 
 ## The same color a little lighter or darker, so rows of bricks do not melt into one surface.
 static func shade(kind: String, step: int) -> Material:
-	var key := "%s shade %d" % [kind, step]
-	if not _cache.has(key):
-		var m: StandardMaterial3D = parts(kind).look.duplicate(); m.albedo_color = m.albedo_color.darkened(step * 0.09); _cache[key] = m
-	return _cache[key]
+	return WorldLook.paint((TABLE[kind].color as Color).darkened(step * 0.09), 0.85)
 
 ## Air drag per unit travelled, from the average side area and the mass. Air 1.2 kg/m3, drag coefficient about 0.9.
 static func air(d: Dictionary) -> float:
@@ -110,9 +107,9 @@ static func parts(kind: String) -> Dictionary:
 			var low := CylinderShape3D.new(); low.radius = r; low.height = h * 1.1
 			var neck := CylinderShape3D.new(); neck.radius = r * 0.42; neck.height = h * 0.9
 			shapes = [[low, Vector3(0, -h * 0.45, 0)], [neck, Vector3(0, h * 0.55, 0)]]
-	var look := StandardMaterial3D.new(); look.albedo_color = d.color; look.roughness = 0.35 if d.material in ["tin", "steel", "glass"] else 0.85; look.metallic = 0.6 if d.material in ["tin", "steel"] else 0.0
+	var shiny: bool = d.material in ["tin", "steel"]; var glass: bool = d.material == "glass"
+	var look := WorldLook.paint(d.color, 0.08 if glass else (0.35 if shiny else 0.85), 0.6 if shiny else 0.0, glass)
 	var pm := PhysicsMaterial.new(); pm.friction = m.friction; pm.bounce = m.bounce
-	if d.material == "glass": look.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA; look.albedo_color.a = 0.72; look.metallic_specular = 0.8; look.roughness = 0.08
 	_cache[kind] = {"extra": extra, "mesh": mesh, "look": look, "shapes": shapes, "surface": pm}
 	return _cache[kind]
 

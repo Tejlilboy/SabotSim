@@ -2,8 +2,7 @@ class_name Machines
 extends RefCounted
 ## Things with joints. Each function builds one machine under a parent and returns it. A machine has reset().
 
-static func _look(color: Color) -> StandardMaterial3D:
-	var m := StandardMaterial3D.new(); m.albedo_color = color; m.roughness = 0.6; return m
+static func _look(color: Color) -> Material: return WorldLook.paint(color, 0.6)
 
 static func _part(body: PhysicsBody3D, mesh: Mesh, shape: Shape3D, at: Vector3, color: Color, turned := Vector3.ZERO) -> void:
 	var t := Transform3D(Basis.from_euler(turned), at)
