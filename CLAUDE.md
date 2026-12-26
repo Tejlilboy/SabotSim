@@ -51,6 +51,10 @@ Tejwant does the hardware and the direction. You write the code. Explain what ch
 | `scripts/zones/city_zone.gd`, `blast.gd` | Ruined houses from the `HOUSES` table, cars, exploding barrels, timed sweep |
 | `scripts/zones/park_zone.gd`, `flap.gd`, `fan.gd` | Machines set off by red plates, each a "station" with its own reset. Hinged panels, wind |
 | `tests/test_places.gd` | Parts 0 to 5: flags in both feels, ice and mud, city, machines, bridge |
+| `scripts/catalog.gd`, `built.gd` | **Spawn menu list**: one line in `GROUPS` and a case in `make()` adds a thing. Loose objects appear by themselves. `act` = what a link sets off |
+| `scripts/builder.gd`, `builder_hud.gd` | Build mode, links, five layout slots in `user://layouts/`. What he built is kept in `current.json` |
+| `scripts/world_rules.gd` | Wind, and `pace()`: how much soft gravity slows knocks. The physics panel is a page in `game_menu.gd` |
+| `tests/test_build.gd` | Parts 0 to 3: building by controller, every catalog thing, physics panel, crosshair |
 | `tests/test_arm.gd` | Parts 0 to 3: arm against the CAD, sitting and stacking, sorting and cameras, levers and crane |
 | `scripts/sound.gd`, `shot_sound.gd`, `robot_sound.gd` | Sound settings and channels, the layered shot, motors, steps and servos |
 | `sounds/` | Shot layers, motors, servos, steps, splats, hits, menu |
@@ -127,6 +131,7 @@ Provide a sandbox reset in the pause menu and on D-pad left.
 - `SabotGait.aim()` does the stance. While leaning, the body also shifts forward so the legs keep reach; at full lean the twist limit is about 19 degrees.
 - Gun elevation is 0 to 25 degrees. Beyond that, lean the body (up to about 19 degrees in the CAD stance).
 - Use the same ballistics function for the shot and the predicted landing marker. Show the marker in both views, plus a faint arc that can be turned off.
+- The HUD shows two marks: a **crosshair where the barrel points** and the landing marker. He read the landing marker alone as "cannot aim above the horizon", because long shots land there. Keep both.
 - Marker is hollow while the wheels spin up, solid when ready. Fire is blocked until then.
 - On firing: recoil kick, piston and crank animation, `cannon_fire_1..5` at random with a little pitch change.
 
@@ -212,6 +217,7 @@ Build it from reusable pieces, one scene per object, so adding more later is qui
 - Joints for hinges, ropes, seesaws and pendulums. Some objects break, into a limited number of pieces.
 - Different hit sounds and effects per material (paper, wood, steel, foam).
 - Sleep idle objects, and cap and fade old gels and debris. Stay above 60 fps with about 500 loose objects awake or asleep on his PC. Measure it, do not assume.
+- New tests that load the sandbox must set `Scores.keep`, `Sound.keep`, `Settings.keep` and `Builder.keep` to false, or they overwrite his own files.
 - A shape query lists a hollow cup once per collision piece (11 times). Use `Props.found()` before pushing anything, or it flies off.
 - **Graphics driver hangs on his PC** (Windows event 141, since before this project): v0.8 went down with one at 1440p, full screen, no frame limit. Keep the frame limit (120 by default). Run graphics tests in a window at 60 fps, never uncapped.
 - Physics tests run headless, like the gait tests: stacks stay up, gel never passes through a wall, nothing falls through the floor.

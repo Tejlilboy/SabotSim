@@ -30,7 +30,7 @@ func _physics_process(dt: float) -> void:
 	for o: Object in Props.found(world, q, 200):
 		var b := o as PropBody
 		if not b or b.freeze: continue
-		var at := to_local(b.global_position); var v := wind * power * sqrt(pull / 98.1) * (1.0 - 0.6 * clampf(-at.z / reach, 0.0, 1.0))
+		var at := to_local(b.global_position); var v := wind * power * WorldRules.pace(pull) * (1.0 - 0.6 * clampf(-at.z / reach, 0.0, 1.0))
 		var side := global_basis * Vector3(at.x, at.y, 0)      # a stream of air holds a ball in its middle
 		var rel := -global_basis.z.normalized() * v - b.linear_velocity
 		b.sleeping = false; b.apply_central_force((rel * rel.length() * Props.air(b.data) - side * pull * 0.35 - b.linear_velocity.slide(global_basis.z.normalized()) * 1.5 * power) * b.mass)

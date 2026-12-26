@@ -42,8 +42,8 @@ func hit_by_gel(at: Vector3, impulse: Vector3) -> void:
 	if _break_at < INF and impulse.length() >= float(data.breaks.get("shot", _break_at)): smash(at, impulse)
 
 func _integrate_forces(state: PhysicsDirectBodyState3D) -> void:
-	var v := state.linear_velocity; var speed := v.length()
-	if speed > 3.0: state.linear_velocity = v / (1.0 + _air * speed * state.step)
+	var v := state.linear_velocity - WorldRules.wind; var speed := v.length()
+	if speed > 3.0: state.linear_velocity = WorldRules.wind + v / (1.0 + _air * speed * state.step)
 	var w := state.angular_velocity; var turning := w.length()
 	if turning > 3.0: state.angular_velocity = w / (1.0 + _air_spin * turning * state.step)
 	if _break_at == INF or broken: return
@@ -84,6 +84,9 @@ func _present(on: bool) -> void:
 	visible = on; freeze = not on
 	collision_layer = Props.LOOSE if on else 0
 	collision_mask = (Props.WORLD | Props.LOOSE | Props.SABOT) if on else 0
+
+## Asleep, but the wind is strong enough to move it.
+func feels_wind(pull: float) -> bool: return sleeping and not freeze and _air * WorldRules.wind.length_squared() > pull * float(Props.MATERIALS[data.material].friction) * 0.5
 
 func put_back() -> void:
 	broken = false; _tick = 0; _present(true)

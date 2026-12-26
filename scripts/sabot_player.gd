@@ -193,6 +193,11 @@ func update_views(dt: float) -> void:
 	if mode == Mode.FIRE: prediction = gun.predict(rig.node("muzzle").get_global_transform_interpolated())
 	else: prediction = {}
 
+## A point straight ahead of the barrel, as far away as the thing it is about to hit.
+func barrel_point() -> Vector3:
+	var m := rig.node("muzzle").get_global_transform_interpolated()
+	return m.origin - m.basis.z.normalized() * (clampf(prediction.metres * 10.0, 15.0, 400.0) if prediction.get("hit", false) else 400.0)
+
 func _aim_camera(c: Camera3D, at: Transform3D, is_sense: bool) -> void:
 	c.keep_aspect = Camera3D.KEEP_WIDTH if is_sense else Camera3D.KEEP_HEIGHT
 	c.fov = 62.0 if is_sense else 38.0

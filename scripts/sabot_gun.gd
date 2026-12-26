@@ -28,11 +28,13 @@ var _ball := SphereShape3D.new()
 
 func setup(r: SabotRig) -> void:
 	rig = r; shots = int(t.gel.magazine); _rng.randomize()
-	_ball.radius = radius()
-	_gel_mesh.radius = radius(); _gel_mesh.height = radius() * 2.0; _gel_mesh.radial_segments = 10; _gel_mesh.rings = 5
+	resize()
+	_gel_mesh.radial_segments = 10; _gel_mesh.rings = 5
 	_gel_mat.albedo_color = Color(0.16, 0.62, 0.86); _gel_mat.emission_enabled = true; _gel_mat.emission = Color(0.05, 0.3, 0.5); _gel_mat.roughness = 0.2
 	add_child(sound)
 
+## After a change of gel size.
+func resize() -> void: _ball.radius = radius(); _gel_mesh.radius = radius(); _gel_mesh.height = radius() * 2.0
 func radius() -> float: return t.gel.diameter_mm * 0.005
 func mass() -> float: return t.gel.mass_g * 0.001 * (t.gel.heavy_factor if heavy else 1.0)
 func speed() -> float: return (t.gel.heavy_speed_m_s if heavy else t.gel.muzzle_speed_m_s) * 10.0
@@ -89,7 +91,7 @@ func _fly(dt: float) -> void:
 		g.age += dt
 		if g.age > float(t.gel.life_s) or g.pos.y < -30.0: _drop(g); continue
 		if g.still: continue
-		var s := Ballistics.step(g.vel, dt, gravity, g.drag)
+		var s := Ballistics.step(g.vel, dt, gravity, g.drag, WorldRules.wind)
 		g.vel = s[1]
 		_sweep(g, s[0])
 	for g: Dictionary in gels: _show(g)
@@ -123,7 +125,7 @@ func _sweep(g: Dictionary, move: Vector3) -> void:
 func _shove(body: Object, impulse: Vector3, at: Vector3, kg: float) -> void:
 	if body is RigidBody3D and impulse != Vector3.ZERO:
 		var b := body as RigidBody3D
-		b.apply_impulse(impulse * _share(b, kg, impulse.normalized(), at) * sqrt(gravity / 98.1), at - b.global_position)
+		b.apply_impulse(impulse * _share(b, kg, impulse.normalized(), at) * WorldRules.pace(gravity), at - b.global_position)
 	if body.has_method("hit_by_gel"): body.hit_by_gel(at, impulse)
 
 ## How much of a gel's push an object can take, 0..1. Off-center hits spin it, which counts as being lighter.
@@ -203,7 +205,7 @@ func predict(muzzle: Transform3D) -> Dictionary:
 	var pos := muzzle.origin; var vel := -muzzle.basis.z.normalized() * speed(); var k := drag()
 	var pts := [pos]; var from := pos; var before := pos
 	for i in 1200:
-		var s := Ballistics.step(vel, DT, gravity, k)
+		var s := Ballistics.step(vel, DT, gravity, k, WorldRules.wind)
 		pos += s[0]; vel = s[1]
 		if i % 3 != 2: continue   # look for a hit every third step: the path is almost straight in between
 		var h := _ray(from, pos)

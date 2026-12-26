@@ -13,6 +13,7 @@ for i in 0 1 2 3 4 5 6 7 8 9 10 11; do gate; job "yard_$i" tests/test_yard.gd --
 for i in 0 1 2 3 4; do gate; job "physics_$i" tests/test_physics.gd -- $i & done
 for i in 0 1 2 3 4; do gate; job "zones_$i" tests/test_zones.gd -- $i & done
 for i in 0 1 2 3 4 5; do gate; job "places_$i" tests/test_places.gd -- $i & done
+for i in 0 1 2 3; do gate; job "build_$i" tests/test_build.gd -- $i & done
 gate; job aim tests/test_aim.gd &
 gate; job gun tests/test_gun.gd &
 gate; job rig tests/test_rig.gd &

@@ -29,7 +29,7 @@ func _build() -> void:
 	for k: String in _pages: _pages[k].box.queue_free()
 	_pages = {}
 	_box.bg_color = Color(SabotHud.PAPER, 0.97); _box.border_color = SabotHud.RED
-	_main_page(); _settings_page(); _display_page(); _sound_page(); _play_page(); _help_page()
+	_main_page(); _settings_page(); _display_page(); _sound_page(); _play_page(); _help_page(); _build_page(); _physics_page()
 
 func _main_page() -> void:
 	_page("main", "Sabot Simulator")
@@ -39,9 +39,59 @@ func _main_page() -> void:
 	_title("Put back", 18)
 	_button("This zone", func() -> void: game.reset_zone(); close())
 	_button("Everything", func() -> void: game.reset_all(); close())
-	_title("Game", 18)
-	_link("Settings", "settings")
+	_title("Sandbox", 18)
+	_link("Build", "build"); _link("Physics", "physics"); _link("Settings", "settings")
 	_button("Quit", func() -> void: game.remember(); game.get_tree().quit())
+
+func _build_page() -> void:
+	_page("build", "Build", "main"); var b := game.builder
+	_act(func() -> String: return "Leave build mode" if b.active else "Start building", func() -> void: close(); (b.stop if b.active else b.start).call())
+	_title("Layouts", 18)
+	_option(func() -> String: var n := Builder.count(b.path(b.slot)); return "Slot %d: %s" % [b.slot, "empty" if n < 0 else "%d things" % n], func(d: int) -> void: b.slot = posmod(b.slot - 1 + d, Builder.SLOTS) + 1; _said = "")
+	_act(func() -> String: return _ask("save", "Save what is on the map here", "Slot %d is used. Press again to replace it" % b.slot), _save_layout)
+	_act(func() -> String: return _ask("load", "Load this slot", "This replaces what you built. Press again"), _load_layout)
+	_act(func() -> String: return _ask("clear", "Remove everything I built", "Press again to remove %d things" % b.things.size()), _clear_layout)
+	var l := _label("", 17, Color(SabotHud.INK, 0.75)); _pages["build"].box.add_child(l); _pages["build"].note = l
+
+func _save_layout() -> void:
+	var b := game.builder
+	if Builder.count(b.path(b.slot)) >= 0 and not _sure_of("save"): return
+	_said = "Saved in slot %d" % b.slot if b.write_to(b.path(b.slot)) else "Could not save"
+
+func _load_layout() -> void:
+	var b := game.builder
+	if Builder.count(b.path(b.slot)) < 0: _said = "Slot %d is empty" % b.slot; return
+	if b.things.size() > 0 and not _sure_of("load"): return
+	b.read_from(b.path(b.slot)); _said = "Loaded slot %d" % b.slot
+
+func _clear_layout() -> void:
+	var b := game.builder
+	if b.things.size() > 0 and not _sure_of("clear"): return
+	b.clear(); _said = "Removed"
+
+# deleting and replacing need a second press
+var _asking := ""
+var _said := ""
+func _sure_of(what: String) -> bool:
+	if _asking == what: _asking = ""; return true
+	_asking = what; return false
+func _ask(what: String, plain: String, warning: String) -> String: return warning if _asking == what else plain
+
+func _physics_page() -> void:
+	_page("physics", "Physics", "main"); var g := game; var gel: Dictionary = game.player.gun.t.gel
+	_title("World", 18)
+	_option(func() -> String: return "Gravity: " + Sandbox.GRAVITY[g.pull][0], func(d: int) -> void: g.set_pull(posmod(g.pull + d, Sandbox.GRAVITY.size())))
+	_range("Own gravity", 0.0, 2.0, 0.05, func() -> float: return Settings.value("own_pull"), g.set_own_pull, func(v: float) -> String: return "%d%%" % roundi(v * 100))
+	_range("Wind", 0.0, 12.0, 1.0, func() -> float: return g.wind, func(v: float) -> void: g.set_wind(v, g.wind_to), func(v: float) -> String: return "%d m/s" % roundi(v))
+	_option(func() -> String: return "Wind blows " + Sandbox.WINDS[g.wind_to], func(d: int) -> void: g.set_wind(g.wind, g.wind_to + d))
+	_option(func() -> String: return "Time: %d%%" % roundi(g.time * 100), func(d: int) -> void: g.set_time(Sandbox.TIMES[posmod(Sandbox.TIMES.find(g.time) + d, Sandbox.TIMES.size())]))
+	_title("Gel", 18)
+	_range("Size", 4.0, 20.0, 0.5, func() -> float: return gel.diameter_mm, func(v: float) -> void: g.set_gel("diameter_mm", v), func(v: float) -> String: return "%.1f mm" % v)
+	_range("Speed", 10.0, 90.0, 5.0, func() -> float: return gel.muzzle_speed_m_s, func(v: float) -> void: g.set_gel("muzzle_speed_m_s", v), func(v: float) -> String: return "%d m/s" % roundi(v))
+	_range("Bounce", 0.0, 0.95, 0.05, func() -> float: return gel.bounce, func(v: float) -> void: g.set_gel("bounce", v), func(v: float) -> String: return "%d%%" % roundi(v * 100))
+	_option(func() -> String: return "On a hard hit: " + ("bursts" if gel.burst_speed_m_s < 100 else "bounces"), func(_d: int) -> void: g.set_gel("burst_speed_m_s", 12.0 if gel.burst_speed_m_s > 100 else 9999.0))
+	_option(func() -> String: return "Heavy round: " + _yes(g.player.gun.heavy), func(_d: int) -> void: g.player.gun.heavy = not g.player.gun.heavy)
+	_button("Back to normal", g.normal_physics)
 
 func _settings_page() -> void:
 	_page("settings", "Settings", "main")
@@ -115,6 +165,16 @@ func _button(text: String, act: Callable) -> void:
 	var b := Button.new(); b.pressed.connect(func() -> void: _press.play(); act.call(); refresh())
 	_row(b, func() -> String: return text)
 
+## Like a button, but its text can change.
+func _act(text: Callable, act: Callable) -> void:
+	var b := Button.new(); b.pressed.connect(func() -> void: _press.play(); act.call(); refresh()); _row(b, text)
+
+## Slider over real numbers.
+func _range(text: String, low: float, high: float, step: float, read: Callable, write: Callable, show_as: Callable) -> void:
+	var s := MenuSlider.new(); s.read = func() -> float: return clampf(inverse_lerp(low, high, read.call()), 0.0, 1.0)
+	s.write = func(v: float) -> void: write.call(snappedf(lerpf(low, high, v), step)); s.words = func(_v: float) -> String: return show_as.call(read.call())
+	_row(s, func() -> String: return text, func(d: int) -> void: write.call(clampf(snappedf(read.call() + d * step, step), low, high)))
+
 func _link(text: String, to: String) -> void:
 	_button(text, show_page.bind(to)); _pages[_building].rows[-1].to = to
 
@@ -134,9 +194,10 @@ func _slider(text: String, read: Callable, write: Callable) -> void:
 func refresh() -> void:
 	if _pages.has(page):
 		for r: Dictionary in _pages[page].rows: r.node.text = r.text.call(); r.node.queue_redraw()
+		if _pages[page].has("note"): _pages[page].note.text = _said
 
 func show_page(id: String) -> void:
-	var from := page; page = id
+	var from := page; page = id; _asking = ""; _said = ""
 	for k: String in _pages: _pages[k].box.visible = k == id
 	refresh()
 	_panel.reset_size(); _panel.set_anchors_and_offsets_preset(Control.PRESET_CENTER); _panel.grow_horizontal = Control.GROW_DIRECTION_BOTH; _panel.grow_vertical = Control.GROW_DIRECTION_BOTH
@@ -152,12 +213,12 @@ func restyle() -> void:
 	var keep_page := page; page = ""; show_page(keep_page); _pages[page].rows[maxi(at, 0)].node.grab_focus()
 
 func open(at := "main") -> void:
-	show(); game.limit_frames(true); get_tree().paused = true; Input.mouse_mode = Input.MOUSE_MODE_VISIBLE; page = ""; show_page(at)
+	show(); Engine.time_scale = 1.0; game.limit_frames(true); get_tree().paused = true; Input.mouse_mode = Input.MOUSE_MODE_VISIBLE; page = ""; show_page(at)
 	_held = _direction(); _wait = FIRST_WAIT     # a stick already held while walking does not move the menu at once
 	Input.stop_joy_vibration(0)
 
 func close() -> void:
-	Sound.save(); game.remember(); hide(); game.limit_frames(); get_tree().paused = false
+	Sound.save(); game.remember(); hide(); game.set_time(game.time); game.limit_frames(); get_tree().paused = false
 	if DisplayServer.get_name() != "headless": Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 
 func back() -> void:
@@ -191,7 +252,7 @@ func _current() -> Dictionary:
 func _step(way: Vector2i) -> void:
 	var rows: Array = _pages[page].rows; var r := _current()
 	if not r: rows[0].node.grab_focus(); return
-	if way.y != 0: rows[posmod(rows.find(r) + way.y, rows.size())].node.grab_focus(); _move.play()
+	if way.y != 0: _asking = ""; refresh(); rows[posmod(rows.find(r) + way.y, rows.size())].node.grab_focus(); _move.play()
 	elif r.change.is_valid(): r.change.call(way.x); refresh(); _move.play()
 
 ## Stick or D-pad of any connected controller, as one of four directions.

@@ -244,10 +244,25 @@ func places_near() -> Array:
 func _marker_main(c: Control) -> void:
 	_marker(c, p.cam, get_viewport().get_visible_rect().size, 1.0); _claw_marker(c, p.cam, get_viewport().get_visible_rect().size)
 
+## Where the barrel points, whatever the shot will hit. The landing marker alone is not enough: a shot over everything lands far away on the floor, so it stays at the horizon.
+func _crosshair(c: Control, cam: Camera3D, k: Vector2, size: float) -> void:
+	var to := p.barrel_point()
+	if cam.is_position_behind(to): return
+	var at := cam.unproject_position(to) * k; var r := 25.0 * size
+	for a in 4:
+		var d := Vector2.from_angle(a * PI / 2)
+		for w: Array in [[Color(0, 0, 0, 0.55), 5.0], [Color(1, 1, 1, 0.95), 2.4]]: c.draw_line(at + d * r * 0.62, at + d * r * 1.25, w[0], w[1] * size, true)
+	c.draw_circle(at, 3.4 * size, Color(0, 0, 0, 0.55)); c.draw_circle(at, 2.2 * size, Color.WHITE)
+	if size < 1.0 or not p.prediction.hit: return
+	var land := cam.unproject_position(p.prediction.pos) * k
+	if cam.is_position_behind(p.prediction.pos) or not Rect2(Vector2.ZERO, c.size).has_point(land):
+		c.draw_string_outline(font, at + Vector2(-90, 56), "lands at %.0f m" % p.prediction.metres, HORIZONTAL_ALIGNMENT_CENTER, 180, 18, 5, Color(0.08, 0.09, 0.11, 0.8)); _text(c, at + Vector2(-90, 56), "lands at %.0f m" % p.prediction.metres, 18, Color.WHITE, HORIZONTAL_ALIGNMENT_CENTER, 180)
+
 ## Landing marker: hollow while the wheels are not ready, solid when a shot would leave.
 func _marker(c: Control, cam: Camera3D, view: Vector2, size: float) -> void:
 	if p.prediction.is_empty(): return
 	var k := c.size / view
+	_crosshair(c, cam, k, size)
 	if p.show_arc:
 		var pts: Array = p.prediction.points
 		var last := Vector2.INF; var n := 0

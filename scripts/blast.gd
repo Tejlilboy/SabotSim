@@ -13,7 +13,7 @@ static func go(from: PropBody, at: Vector3, reach: float) -> void:
 			# a moment later, so a row of barrels goes off one after the other
 			from.get_tree().create_timer(0.12 + way.length() * 0.05, false).timeout.connect(func() -> void: if is_instance_valid(b): b.smash(at, way.normalized() * 0.3)); continue
 		# slower in softer gravity, like every other knock, and heavy things move less
-		var speed := 26.0 * near * sqrt(pull / 98.1) * minf(1.0, sqrt(0.03 / b.mass))
+		var speed := 26.0 * near * WorldRules.pace(pull) * minf(1.0, sqrt(0.03 / b.mass))
 		var dir := (way.normalized() + Vector3(0, 0.55, 0)).normalized(); speed = clampf(speed - b.linear_velocity.dot(dir), 0.0, speed)      # several barrels at once do not add up
 		b.sleeping = false; b.apply_impulse(dir * speed * b.mass, Vector3(randf_range(-0.1, 0.1), -0.1, randf_range(-0.1, 0.1)))
 	_flash(from, at, pull)

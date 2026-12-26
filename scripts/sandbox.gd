@@ -13,7 +13,10 @@ const ZONES := [
 	{"title": "Machine park", "short": "Machines", "script": preload("res://scripts/zones/park_zone.gd"), "at": Vector3(0, 0, 88), "area": Rect2(-22, -40, 44, 49)},
 ]
 ## True small-scale gravity looks sped up on a robot this big on screen. Tejwant picked Floaty. Falls take 1/sqrt(share) as long.
-const GRAVITY := [["Floaty", 0.2], ["Soft", 0.4], ["True scale", 1.0]]
+## The first three are on the D-pad, the rest in the physics panel. The last one is his own, set with a slider.
+const GRAVITY := [["Floaty", 0.2], ["Soft", 0.4], ["True scale", 1.0], ["Moon", 0.165], ["Mars", 0.378], ["None", 0.0], ["Own", -1.0]]
+const WINDS := ["north", "north-east", "east", "south-east", "south", "south-west", "west", "north-west"]     # where it blows to
+const TIMES := [0.1, 0.25, 0.5, 1.0, 1.5]
 ## The help page in the menu: what, controller, keyboard and mouse.
 const CONTROLS := [
 	["Walk", "Left stick", "W A S D"], ["Turn, or aim in fire mode", "Right stick", "Arrow keys or mouse"], ["Fire mode on or off", "LB", "Space"],
@@ -21,7 +24,7 @@ const CONTROLS := [
 	["Do what the screen offers", "A", "X"], ["Swap the two views", "Y", "Q"], ["Free camera", "Right stick click", "V"], ["Zoom", "D-pad up, down", "R, E"],
 	["Next zone", "RB", "Tab"], ["Put this zone back", "D-pad left", "Backspace"], ["Change gravity", "D-pad right", "G"], ["Real or arcade feel", "X", "F"],
 	["Swap cannon and gripper arm", "", "K"], ["Arm: swivel and reach", "Left stick", "W A S D"], ["Arm: height and hand tilt", "Right stick", "Arrow keys"], ["Claw: close, open", "RT, LT", "Left, right click"],
-	["Change skin", "", "C"], ["Aim arc", "", "L"], ["Full screen", "", "F11"], ["Menu", "Menu", "Esc"], ["This page", "View", "F1"],
+	["Change skin", "", "C"], ["Build mode", "Menu, Build", "N"], ["Aim arc", "", "L"], ["Full screen", "", "F11"], ["Menu", "Menu", "Esc"], ["This page", "View", "F1"],
 ]
 var player := SabotPlayer.new()
 var hud := SabotHud.new()
@@ -29,6 +32,12 @@ var menu := GameMenu.new()
 var zones := []
 var zone: Zone
 var pull := 0
+var builder := Builder.new()
+var wind := 0.0           ## real m/s
+var wind_to := 2
+var time := 1.0
+var _wind_wait := 0
+var _gel_normal := {}
 
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_PAUSABLE
@@ -44,7 +53,8 @@ func _ready() -> void:
 	zone = zones[0]
 	add_child(player); add_child(hud); hud.setup(player)
 	add_child(menu); menu.setup(self)
-	apply_settings(); travel(0)
+	_gel_normal = player.gun.t.gel.duplicate(); apply_settings(); travel(0)
+	add_child(builder); builder.setup(self)
 	if DisplayServer.get_name() != "headless": Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 
 func apply_settings() -> void:
@@ -73,7 +83,7 @@ func set_style(id: String) -> void: WorldLook.use(id); menu.restyle()
 ## Stores the choices, also the ones made with buttons while driving.
 func remember() -> void:
 	for c: Array in [["style", WorldLook.now], ["skin", player.skin], ["arc", player.show_arc], ["feel", player.feel], ["tool", "arm" if player.arm_fitted else "cannon"], ["pull", pull]]: Settings.change(c[0], c[1])
-	Settings.save()
+	Settings.save(); builder.store("current")
 
 func _notification(what: int) -> void:
 	if what in [NOTIFICATION_APPLICATION_FOCUS_OUT, NOTIFICATION_APPLICATION_FOCUS_IN]: limit_frames(what == NOTIFICATION_APPLICATION_FOCUS_OUT or menu.visible)
@@ -86,43 +96,74 @@ func travel(i: int) -> void:
 	zone = zones[i]; player.place(zone.global_position, 0.0)
 
 func reset_zone(z: Zone = zone) -> void:
-	player.gun.clear(); player.place(z.global_position, 0.0); z.reset_zone()
+	player.gun.clear(); player.place(z.global_position, 0.0); z.reset_zone(); builder.reset(z)
 
 func reset_all() -> void:
 	player.gun.clear()
 	for z: Zone in zones: z.reset_zone()
+	builder.reset()
 	travel(zones.find(zone))
 
 func set_pull(i: int) -> void:
-	pull = i; player.gun.gravity = 98.1 * GRAVITY[i][1]
+	pull = i; player.gun.gravity = 98.1 * (GRAVITY[i][1] if GRAVITY[i][1] >= 0.0 else float(Settings.value("own_pull")))
 	PhysicsServer3D.area_set_param(get_world_3d().space, PhysicsServer3D.AREA_PARAM_GRAVITY, player.gun.gravity)
+	set_wind(wind, wind_to)
+
+func set_own_pull(share: float) -> void: Settings.change("own_pull", share); set_pull(GRAVITY.size() - 1)
+
+func set_wind(speed: float, to: int) -> void:
+	wind = speed; wind_to = posmod(to, WINDS.size())
+	WorldRules.wind = Vector3(0, 0, -1).rotated(Vector3.UP, -wind_to * PI / 4) * wind * 10.0 * WorldRules.pace(player.gun.gravity)
+
+func set_time(t: float) -> void: time = t; Engine.time_scale = 1.0 if menu.visible else t
+
+## Changes one number of the gel. The weight follows the size.
+func set_gel(what: String, v: float) -> void:
+	var g: Dictionary = player.gun.t.gel; g[what] = v
+	if what == "diameter_mm": g.mass_g = _gel_normal.mass_g * pow(v / _gel_normal.diameter_mm, 3.0); player.gun.clear(); player.gun.resize()
+
+func normal_physics() -> void:
+	player.gun.t.gel.merge(_gel_normal, true); player.gun.clear(); player.gun.resize(); player.gun.heavy = false; set_wind(0.0, 2); set_time(1.0); set_pull(0)
+
+func _exit_tree() -> void: Engine.time_scale = 1.0; WorldRules.wind = Vector3.ZERO
 
 func _physics_process(dt: float) -> void:
-	# the zone he is in: nearest area
-	var best := INF
-	for i in zones.size():
-		var a: Rect2 = ZONES[i].area; var p := zones[i].to_local(player.gait.pos) as Vector3; var q := Vector2(p.x, p.z)
-		var d := q.distance_to(q.clamp(a.position, a.end)) + (0.0 if zones[i] == zone else 0.5)
-		if d < best: best = d; zone = zones[i]
+	zone = zone_at(player.gait.pos)
+	_wind_wait += 1
+	if wind > 0.0 and _wind_wait % 30 == 0:
+		for z: Zone in zones + builder.things: for o: Array in z._loose: if o[0].feels_wind(player.gun.gravity): o[0].sleeping = false
 	for z: Zone in zones: z.zone_tick(dt)
+
+## The zone a place belongs to: the nearest area. The one he is in wins at the edge.
+func zone_at(at: Vector3) -> Zone:
+	var best := INF; var found := zone
+	for i in zones.size():
+		var a: Rect2 = ZONES[i].area; var p := zones[i].to_local(at) as Vector3; var q := Vector2(p.x, p.z)
+		var d := q.distance_to(q.clamp(a.position, a.end)) + (0.0 if zones[i] == zone else 0.5)
+		if d < best: best = d; found = zones[i]
+	return found
 
 func _unhandled_input(e: InputEvent) -> void:
 	if e.is_echo() or not e.is_pressed(): return
 	var b: int = e.button_index if e is InputEventJoypadButton else -1
 	var k: int = e.physical_keycode if e is InputEventKey else 0
 	if b == JOY_BUTTON_START or k == KEY_ESCAPE: menu.open()
+	elif k == KEY_N:
+		if builder.active: builder.stop()
+		else: builder.start()
+	elif builder.active: return
 	elif b == JOY_BUTTON_A or k == KEY_X:
 		var a := zone.action()
 		if a: a.call.call()
 	elif b == JOY_BUTTON_RIGHT_SHOULDER or k == KEY_TAB: travel((zones.find(zone) + 1) % zones.size())
 	elif b == JOY_BUTTON_DPAD_LEFT or k == KEY_BACKSPACE: reset_zone()
-	elif b == JOY_BUTTON_DPAD_RIGHT or k == KEY_G: set_pull((pull + 1) % GRAVITY.size())
+	elif b == JOY_BUTTON_DPAD_RIGHT or k == KEY_G: set_pull((pull + 1) % 3 if pull < 3 else 0)
 	elif b == JOY_BUTTON_BACK or k == KEY_F1: menu.open("help")
 	elif k == KEY_F11: Settings.change("fullscreen", not Settings.on("fullscreen")); apply_screen()
 	elif e is InputEventMouseButton: Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 
 func _process(_dt: float) -> void:
-	hud.note.text = "%s     %s     Gravity: %s%s" % [ZONES[zones.find(zone)].title, player.feel.capitalize(), GRAVITY[pull][0], "     FREE CAM" if player.free_cam else ""]
+	hud.note.text = "%s     %s     Gravity: %s%s" % [ZONES[zones.find(zone)].title, player.feel.capitalize(), GRAVITY[pull][0], ("     FREE CAM" if player.free_cam else "") + ("     Wind %.0f m/s" % wind if wind > 0.0 else "") + ("     Time %d%%" % roundi(time * 100) if time != 1.0 else "")]
 	for i in zones.size(): hud.places[i].here = zones[i] == zone
 	hud.status = zone.status()
 	var a := zone.action(); hud.prompt = a.text if a else ""

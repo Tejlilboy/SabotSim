@@ -13,7 +13,7 @@ func ticks(n: int) -> void:
 	for i in n: await physics_frame
 
 func _go() -> void:
-	Scores.keep = false; Sound.keep = false; Settings.keep = false
+	Scores.keep = false; Sound.keep = false; Settings.keep = false; Builder.keep = false
 	var only := OS.get_cmdline_user_args()
 	game = load("res://scenes/sandbox.tscn").instantiate(); root.add_child(game); game.hands_off(); p = game.player; z = game.zones[3]; await ticks(5)
 	for i in 4:
