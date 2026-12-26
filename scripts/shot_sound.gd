@@ -30,7 +30,10 @@ func pick(layer: String) -> int:
 		_bags[key] = bag
 	_last[key] = bag.pop_back(); return _last[key]
 
-func _take(layer: String) -> AudioStream: return load("res://sounds/shot_%s_%s_%d.wav" % [Sound.style, layer, pick(layer)])
+func _take(layer: String) -> AudioStream: return HitSounds.stream("shot_%s_%s_%d" % [Sound.style, layer, pick(layer)])
+
+## Loads every take of the chosen shot, so firing never waits for the disk.
+func warm() -> void: for l: String in TAKES[Sound.style]: for n: int in TAKES[Sound.style][l]: HitSounds.stream("shot_%s_%s_%d" % [Sound.style, l, n + 1])
 
 func fire(heavy := false) -> void:
 	var pitch := randf_range(0.96, 1.04) * (0.84 if heavy else 1.0)

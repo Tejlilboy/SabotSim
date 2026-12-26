@@ -25,13 +25,22 @@ var sound := ShotSound.new()
 var _gel_mesh := SphereMesh.new()
 var _gel_mat := StandardMaterial3D.new()
 var _ball := SphereShape3D.new()
+var _mark_mat := StandardMaterial3D.new()
+var _bit := SphereMesh.new()
 
 func setup(r: SabotRig) -> void:
 	rig = r; shots = int(t.gel.magazine); _rng.randomize()
 	resize()
 	_gel_mesh.radial_segments = 10; _gel_mesh.rings = 5
 	_gel_mat.albedo_color = Color(0.16, 0.62, 0.86); _gel_mat.emission_enabled = true; _gel_mat.emission = Color(0.05, 0.3, 0.5); _gel_mat.roughness = 0.2
+	_mark_mat.albedo_color = Color(0.20, 0.62, 0.84, 0.9); _mark_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA; _mark_mat.cull_mode = BaseMaterial3D.CULL_DISABLED; _mark_mat.roughness = 0.15
+	_bit.radius = 0.022; _bit.height = 0.044; _bit.radial_segments = 6; _bit.rings = 3; _bit.material = _gel_mat
 	add_child(sound)
+
+## Shows a gel, a mark and a spray in front of the camera while the game loads. Without it the first shot froze the picture for half a second.
+func warm(on: Node3D, at: Vector3) -> void:
+	launch(at, Vector3.DOWN * 0.01); var g: Dictionary = gels[-1]; _show(g); g.still = true
+	_splat({"node": Node3D.new(), "heavy": false}, {"point": at, "normal": Vector3.UP, "collider": on}, false)
 
 ## After a change of gel size.
 func resize() -> void: _ball.radius = radius(); _gel_mesh.radius = radius(); _gel_mesh.height = radius() * 2.0
@@ -171,7 +180,7 @@ func _show(g: Dictionary) -> void:
 	if streak > 0.05 and absf(v.normalized().y) < 0.99: b = Basis.looking_at(v.normalized())
 	n.global_transform = Transform3D(b.scaled_local(Vector3(size, size, size + streak * 8.0) * maxf(fade, 0.01)), g.pos)
 
-func _splat(g: Dictionary, hit: Dictionary) -> void:
+func _splat(g: Dictionary, hit: Dictionary, loud := true) -> void:
 	last_hit = hit.point
 	_drop(g)
 	var n: Vector3 = hit.normal
@@ -183,7 +192,7 @@ func _splat(g: Dictionary, hit: Dictionary) -> void:
 	for i in 14:
 		st.add_vertex(Vector3.ZERO); st.add_vertex(edge[i]); st.add_vertex(edge[(i + 1) % 14])
 	var m := MeshInstance3D.new(); m.mesh = st.commit()
-	var mat := StandardMaterial3D.new(); mat.albedo_color = Color(0.20, 0.62, 0.84, 0.9); mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA; mat.cull_mode = BaseMaterial3D.CULL_DISABLED; mat.roughness = 0.15; m.material_override = mat
+	m.material_override = _mark_mat
 	m.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	(hit.collider as Node).add_child(m)
 	if hit.collider is PropBody and hit.collider.broken: m.hide()
@@ -194,13 +203,14 @@ func _splat(g: Dictionary, hit: Dictionary) -> void:
 		if is_instance_valid(old): old.queue_free()
 	# spray
 	var p := CPUParticles3D.new(); p.one_shot = true; p.explosiveness = 1.0; p.amount = 12; p.lifetime = 0.5
-	var bit := SphereMesh.new(); bit.radius = 0.022; bit.height = 0.044; bit.radial_segments = 6; bit.rings = 3; bit.material = _gel_mat; p.mesh = bit
+	p.mesh = _bit
 	p.direction = n; p.spread = 65; p.initial_velocity_min = 3; p.initial_velocity_max = 11; p.gravity = Vector3.DOWN * gravity
 	add_child(p); p.global_position = hit.point + n * 0.03; p.emitting = true
 	var a := AudioStreamPlayer3D.new(); a.unit_size = 16.0; a.bus = "Impacts"; add_child(a); a.global_position = hit.point
 	var kind: String = hit.collider.get_meta("kind", "")
 	a.stream = HitSounds.stream("cup_hit_%d" % _rng.randi_range(1, 3)) if kind in ["paper_cup", "red_cup", "carton"] else HitSounds.stream("gel_splat_%d" % _rng.randi_range(1, 3))
-	a.pitch_scale = _rng.randf_range(0.92, 1.08); a.play()
+	a.pitch_scale = _rng.randf_range(0.92, 1.08); 
+	if loud: a.play()
 	get_tree().create_timer(1.2).timeout.connect(func() -> void: p.queue_free(); a.queue_free())
 
 ## Where a perfect shot would land right now: {"points", "hit", "pos", "normal", "metres"}.

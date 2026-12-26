@@ -66,7 +66,9 @@ func _ready() -> void:
 ## Shows every kind of effect once, too small to see, so the first explosion does not have to prepare them.
 func _warm_up() -> void:
 	var at := player.gait.pos + Vector3(0, 3, -12); Blast.flash(self, at, 98.1, 0.004); var m := MeshInstance3D.new(); m.mesh = SphereMesh.new(); m.material_override = Tank._smoke_look(); m.scale = Vector3.ONE * 0.004; add_child(m); m.global_position = at
-	for s: String in ["shot_tank_boom_1", "shot_tank_boom_2", "shot_tank_boom_3", "shot_tank_boom_4", "tank_blast_1", "tank_blast_2", "tank_blast_3", "plaster_break_1", "plaster_break_2", "wood_hit_1", "wood_hit_2", "plate_ding_1", "plate_ding_2"]: HitSounds.stream(s)
+	player.gun.warm(m, at + Vector3(0, -2.0, 6)); player.gun.sound.warm()
+	get_tree().create_timer(0.8).timeout.connect(player.gun.clear)
+	for s: String in ["step_1", "step_2", "step_3", "step_4", "gel_splat_1", "gel_splat_2", "gel_splat_3", "cup_hit_1", "cup_hit_2", "cup_hit_3", "shot_tank_boom_1", "shot_tank_boom_2", "shot_tank_boom_3", "shot_tank_boom_4", "tank_blast_1", "tank_blast_2", "tank_blast_3", "plaster_break_1", "plaster_break_2", "wood_hit_1", "wood_hit_2", "plate_ding_1", "plate_ding_2"]: HitSounds.stream(s)
 	for kind: String in Props.TABLE: Props.parts(kind)
 	get_tree().create_timer(1.0).timeout.connect(m.queue_free)
 

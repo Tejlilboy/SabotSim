@@ -47,7 +47,7 @@ func legs(gait: SabotGait, rig: SabotRig, dt: float, arm_speed := 0.0) -> void:
 		var f: Dictionary = _feet[l]; var air: bool = gait.air[l]
 		if f.air and not air:
 			var p: AudioStreamPlayer3D = f.p; p.global_position = gait.feet[l]
-			p.stream = load("res://sounds/step_%d.wav" % randi_range(1, 4)); p.pitch_scale = randf_range(0.9, 1.1); p.volume_db = randf_range(-9.0, -6.0); p.play()
+			p.stream = HitSounds.stream("step_%d" % randi_range(1, 4)); p.pitch_scale = randf_range(0.9, 1.1); p.volume_db = randf_range(-9.0, -6.0); p.play()
 		f.air = air
 	# degrees per second over all twelve joints
 	_busy = lerpf(_busy, clampf(moved / dt / 1500.0 + arm_speed / 500.0, 0.0, 1.0), 1.0 - exp(-dt * 18.0))
