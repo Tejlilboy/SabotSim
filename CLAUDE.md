@@ -24,6 +24,11 @@ Tejwant does the hardware and the direction. You write the code. Explain what ch
 | `scripts/gait.gd` | Live walking for any stick direction, turning included. Scene-free, like the IK |
 | `scenes/walk_test.tscn` | Bare scene to try the walk. Already exported as `build/SabotWalkTest.exe` |
 | `tests/test_gait.gd` | Checks the walking rules in 24 directions plus random reversals. Run after touching the gait |
+| `scenes/yard_test.tscn` | Uneven ground and loose objects to push. The main scene for now |
+| `scripts/sabot_body.gd` | His colliders, plus ground heights and wall distances for the gait |
+| `scripts/props.gd` | The table of loose objects |
+| `tests/run_all.sh` | Runs every test side by side, about half a minute. Run after any change |
+| `tests/test_terrain.gd`, `test_yard.gd` | Walking rules on ramps, stairs, rubble, gaps, walls and ledges; the real yard with physics |
 | `tests/test_rig.gd` | Run after touching the rig: `godot --headless --path . -s tests/test_rig.gd` |
 | `sounds/` | Cannon (5 variations), flywheel loop, steps, splats, hits |
 | `reference/look_1..3.png` | The approved layout and HUD. The robot in them is a stand-in, and the white world is replaced by the styles below |
@@ -81,7 +86,7 @@ Provide a sandbox reset in the pause menu and on D-pad left.
 - A foot in the air aims for where its home spot will be half a stance after landing, following the planned speed ramp, then locks on touchdown.
 - Walking and turning share one step budget, so doing both flat out slows him down (to about half speed at worst).
 - `set_feel("real")`: 10.6 cm/s, about 1 cm lift, servos peak near 430 deg/s, the no-load rating of an MG996R at 6 V. `set_feel("arcade")`: 17 cm/s, about 760 deg/s, which the real servos cannot do. He picked both speeds, so keep them.
-- The ground is flat for now. `gait.ground` is a callable `(x, z) -> height`, ready for ramps and stairs, but body tilt on slopes is not written yet.
+- `gait.ground` is a callable `(x, z) -> height` and `gait.hull` gives wall distances. He climbs steps up to 3.5 cm, tilts and lifts the body to match, shortens or shifts steps to find a foothold, and stops at walls and ledges. Flat-ground walking is unchanged from the version he approved.
 
 ## Walking rules (he has corrected these before)
 

@@ -1,6 +1,7 @@
 extends SceneTree
 ## godot --headless --path . -s tests/test_gait.gd
-## Add "-- real" or "-- arcade" to run one half, so both can run at the same time.
+## Add "-- real" or "-- arcade" for one half, and a part 0..3 after it (three stick strengths, then random driving).
+## The parts do not depend on each other: run all eight at the same time.
 ## Drives the gait through every stick direction and checks the walking rules on the actual model.
 const DT := 1.0 / 120.0
 const SIDE := {"FL": 0, "RL": 0, "FR": 1, "RR": 1}
@@ -48,11 +49,13 @@ func _make(feel: String) -> SabotGait:
 func _go() -> void:
 	rig = SabotRig.new(); root.add_child(rig); rig.load_skin("redwhite"); _rest = Transform3D.IDENTITY
 	var only := OS.get_cmdline_user_args()
-	for feel: String in (only if only else PackedStringArray(["real", "arcade"])):
+	var part := int(only[1]) if only.size() > 1 else -1
+	for feel: String in (only.slice(0, 1) if only else PackedStringArray(["real", "arcade"])):
 		for k: String in worst: worst[k] = 0.0
 		peak = []; held = 0; ticks = 0; print("\n== ", feel.to_upper())
 		var top := 0.0; var n := 0; var slow := {}
-		for mag: float in [0.25, 0.5, 1.0]:
+		var mags := [0.25, 0.5, 1.0]
+		for mag: float in (mags if part < 0 else mags.slice(part, part + 1)):
 			for deg in range(0, 360, 15):
 				for turn: float in [0.0, -1.0, 1.0]:
 					var g := _make(feel); top = g.top_speed()
@@ -72,17 +75,19 @@ func _go() -> void:
 		var g2 := _make(feel)
 		for t: float in [-1.0, 0.5, 1.0]: run(g2, 4.0, func(_t: float) -> Array: return [Vector2.ZERO, t])
 		var rng := RandomNumberGenerator.new(); rng.seed = 5; var st := {"s": Vector2.ZERO, "t": 0.0, "n": 0.0}
-		run(g2, 240.0, func(t: float) -> Array:
+		if part < 0 or part == 3: run(g2, 240.0, func(t: float) -> Array:
 			if t >= st.n:
 				st.n = t + rng.randf_range(0.15, 1.6)
 				st.s = -st.s if rng.randf() < 0.35 else Vector2.from_angle(rng.randf() * TAU) * [0.0, 0.3, 1.0, 1.0][rng.randi() % 4]
 				st.t = [0.0, 0.0, 1.0, -1.0, 0.4][rng.randi() % 5]
 			return [st.s, st.t])
-		print("%d stick settings + 4 minutes of random stick with reversals" % n)
+		print("%d stick settings%s" % [n, " + 4 minutes of random stick with reversals" if part < 0 or part == 3 else ""])
+		top = _make(feel).top_speed()
 		print("top speed %.1f cm/s, full stride %.1f cm" % [top * 10, _make(feel).reach * 20])
 		print("slowest share of commanded speed while also turning flat out: ", slow)
 		for k: String in worst: print("  %-16s %.3f" % [k, worst[k]])
-		peak.sort(); print("foot clearance: typical %.1f cm, %d of %d steps under 0.5 cm" % [peak[peak.size() / 2], peak.filter(func(v: float) -> bool: return v < 0.5).size(), peak.size()])
+		peak.sort()
+		if peak: print("foot clearance: typical %.1f cm, %d of %d steps under 0.5 cm" % [peak[peak.size() / 2], peak.filter(func(v: float) -> bool: return v < 0.5).size(), peak.size()])
 		print("body waited for a leg: %.2f%% of ticks" % (100.0 * held / ticks))
 		print("FAILURES: ", bad if bad else "none")
 	quit(1 if bad else 0)

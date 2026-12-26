@@ -1,0 +1,21 @@
+#!/bin/bash
+# Runs every test, at most 8 at once. From Git Bash: bash tests/run_all.sh
+cd "$(dirname "$0")/.."
+G="${GODOT:-$(cygpath -u "$LOCALAPPDATA")/Programs/Godot/Godot_v4.8-stable_win64_console.exe}"
+D="$(mktemp -d)"
+"$G" --headless --path . --import > "$D/import.txt" 2>&1
+grep -q ERROR "$D/import.txt" && { cat "$D/import.txt"; exit 1; }
+job() { local n="$1"; shift; timeout 200 "$G" --headless --fixed-fps 120 --path . -s "$@" > "$D/$n.log" 2>&1; echo "exit $?" >> "$D/$n.log"; }
+gate() { while [ "$(jobs -rp | wc -l)" -ge 8 ]; do wait -n; done; }
+for f in real arcade; do for p in 0 1 2 3; do gate; job "gait_${f}_$p" tests/test_gait.gd -- $f $p & done; done
+for f in real arcade; do gate; job "terrain_$f" tests/test_terrain.gd -- $f & done
+for i in 0 1 2 3 4 5 6 7; do gate; job "yard_$i" tests/test_yard.gd -- $i & done
+gate; job rig tests/test_rig.gd &
+wait
+bad=0
+for x in "$D"/*.log; do
+	if [ "$(tail -1 "$x")" = "exit 0" ] && ! grep -q ERROR "$x"; then echo "pass  $(basename "$x" .log)"
+	else bad=1; echo "FAIL  $(basename "$x" .log)"; grep -E 'ERROR|\{ "|at: |^exit' "$x" | sort | uniq -c | head -12; fi
+done
+echo "logs: $D"
+exit $bad
