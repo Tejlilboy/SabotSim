@@ -77,19 +77,19 @@ func zone_tick(dt: float) -> void:
 		run_left -= dt
 		if run_left <= 0.0:
 			run_left = 0.0; var better := run_hits > 0 and Scores.offer("popup_run", run_hits)
-			_result = "Pop-up run: %d hits%s" % [run_hits, ", new best!" if better else ""]
+			news = NEWS; _result = "Pop-up run: %d hits%s" % [run_hits, ", new best!" if better else ""]
 
 func status() -> String:
 	if run_left > 0.0: return "Pop-up run    %d hits    %.0f s left" % [run_hits, ceilf(run_left)]
-	if _result: return _result + _best()
+	if news > 0.0: return _result + _best()
 	return "Score %d%s" % [points, "    last: " + last if last else ""] + _best()
 
 func _best() -> String: return "    best run: %d" % Scores.best("popup_run") if Scores.best("popup_run") > 0 else ""
 
 func action() -> Dictionary:
-	if run_left > 0.0: return {"text": "Stop the run", "call": func() -> void: run_left = 0.0; _result = "Run stopped"}
+	if run_left > 0.0: return {"text": "Stop the run", "call": func() -> void: run_left = 0.0; _result = "Run stopped"; news = 3.0}
 	return {"text": "Pop-up run, 45 seconds", "call": start_run} if here().length() < 12.0 else {}
 
-func left() -> void: if run_left > 0.0: run_left = 0.0; _result = "Run stopped"
+func left() -> void: run_left = 0.0; news = 0.0
 func reset_zone() -> void:
-	reset_objects(); points = 0; hits = 0; last = ""; run_left = 0.0; _result = ""; _up = null; _gap = 1.0
+	reset_objects(); points = 0; hits = 0; last = ""; run_left = 0.0; _result = ""; news = 0.0; _up = null; _gap = 1.0

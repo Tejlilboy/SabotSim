@@ -102,7 +102,7 @@ func zone_tick(dt: float) -> void:
 		for i in FLAGS.size():
 			if i in seen or at.distance_to(FLAGS[i]) > 2.2: continue
 			seen.append(i); _show_flags(); _pop("%d of %d" % [seen.size(), FLAGS.size()], player.gait.pos + Vector3(0, 3.4, 0), RED)
-			if seen.size() == FLAGS.size(): running = false; last = time; better = Scores.offer("flags_" + player.feel, time, true)
+			if seen.size() == FLAGS.size(): running = false; last = time; news = NEWS; better = Scores.offer("flags_" + player.feel, time, true)
 	_wait -= dt
 	if _wait > 0.0: return
 	_wait = 0.25; curl = 0
@@ -117,7 +117,7 @@ func status() -> String:
 	var tail := "    best (%s): %s" % [player.feel, CourseZone.clock(Scores.best("flags_" + player.feel))] if Scores.best("flags_" + player.feel) > 0 else ""
 	if running: return "Flags %d of %d    %s%s" % [seen.size(), FLAGS.size(), CourseZone.clock(time), tail]
 	if _on_ice(): return "Curling: %d points" % curl + ("    best: %d" % int(Scores.best("curling")) if Scores.best("curling") > 0 else "") + "    shoot the pucks into the rings"
-	if last > 0: return "All flags in %s%s%s" % [CourseZone.clock(last), ", new best!" if better else "", tail]
+	if news > 0.0: return "All flags in %s%s%s" % [CourseZone.clock(last), ", new best!" if better else "", tail]
 	if player.slow < 0.8: return "Mud slows him down"
 	return "Hill, craters, mud, gravel and ice" + tail
 
@@ -129,5 +129,6 @@ func action() -> Dictionary:
 
 func start_run() -> void: player.place(global_position, global_rotation.y); seen = []; time = 0.0; last = -1.0; running = true; _show_flags()
 
-func left() -> void: if running: running = false; seen = []; _show_flags()
-func reset_zone() -> void: reset_objects(); running = false; seen = []; last = -1.0; _show_flags()
+func left() -> void:
+	news = 0.0; if running: running = false; seen = []; _show_flags()
+func reset_zone() -> void: reset_objects(); running = false; seen = []; last = -1.0; news = 0.0; _show_flags()

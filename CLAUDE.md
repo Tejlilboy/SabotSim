@@ -231,7 +231,7 @@ Build it from reusable pieces, one scene per object, so adding more later is qui
 - Joints for hinges, ropes, seesaws and pendulums. Some objects break, into a limited number of pieces.
 - Different hit sounds and effects per material (paper, wood, steel, foam).
 - **Drawing:** `Zone.merge_still()` turns everything that never moves into a few big meshes after `build()`. Decoration without a collider goes through `_deco()`, which skips the nodes entirely (3,300 pieces took 0.8 s to load as nodes). A mesh that must move or change color may not sit under a StaticBody3D.
-- Going away calls `Zone.left()`: anything with a clock must stop there.
+- Going away calls `Zone.left()`: anything with a clock must stop there. A result shows only while `Zone.news` is above zero (10 s), so nothing stays on screen or follows him to another zone.
 - Sleep idle objects, and cap and fade old gels and debris. Stay above 60 fps with about 500 loose objects awake or asleep on his PC. Measure it, do not assume.
 - New tests that load the sandbox must set `Scores.keep`, `Sound.keep`, `Settings.keep`, `Builder.keep` and `HudLayout.keep` to false, or they overwrite his own files.
 - A shape query lists a hollow cup once per collision piece (11 times). Use `Props.found()` before pushing anything, or it flies off.

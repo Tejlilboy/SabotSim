@@ -106,13 +106,13 @@ func zone_tick(dt: float) -> void:
 	if not running: return
 	time += dt
 	if _fallen() == targets.size():
-		running = false; last = time; better = Scores.offer("city_sweep", time, true)
+		running = false; last = time; news = NEWS; better = Scores.offer("city_sweep", time, true)
 		for m: Machine in targets: _back[m] = 6.0
 
 func status() -> String:
 	var b := Scores.best("city_sweep"); var tail := "    best: " + CourseZone.clock(b) if b > 0 else ""
 	if running: return "Sweep: %d of %d    %s%s" % [_fallen(), targets.size(), CourseZone.clock(time), tail]
-	if last > 0: return "City cleared in %s%s%s" % [CourseZone.clock(last), ", new best!" if better else "", tail]
+	if news > 0.0: return "City cleared in %s%s%s" % [CourseZone.clock(last), ", new best!" if better else "", tail]
 	return "Targets hit: %d    red barrels go off when shot%s" % [hits, tail]
 
 func action() -> Dictionary:
@@ -127,5 +127,6 @@ func _raise() -> void:
 ## The city is put back first, so every sweep starts the same.
 func start_run() -> void: player.place(global_position, global_rotation.y); reset_zone(); time = 0.0; running = true
 
-func left() -> void: if running: running = false; _raise()
-func reset_zone() -> void: reset_objects(); running = false; last = -1.0; hits = 0; _raise()
+func left() -> void:
+	news = 0.0; if running: running = false; _raise()
+func reset_zone() -> void: reset_objects(); running = false; last = -1.0; news = 0.0; hits = 0; _raise()

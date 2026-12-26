@@ -8,6 +8,8 @@ const DARK := Color(0.30, 0.31, 0.33)
 const RED := Color(0.70, 0.20, 0.18)
 const PALE := Color(0.86, 0.86, 0.84)
 var player: SabotPlayer
+const NEWS := 10.0       # seconds the result of a run stays on screen
+var news := 0.0          ## seconds left for it. The sandbox counts it down
 var _loose := []         # [body, where it started]
 var _machines := []
 var _to_rest := []       # just placed: put to sleep once all their neighbours are there too
@@ -22,7 +24,7 @@ func zone_tick(_dt: float) -> void: pass
 func reset_zone() -> void: reset_objects()
 ## Where he arrives with fast travel.
 func start() -> Vector3: return global_position
-## He went somewhere else: runs with a clock stop here.
+## He went somewhere else: runs with a clock stop here, and their result goes off the screen (news = 0).
 func left() -> void: pass
 
 const CHUNK := 36.0

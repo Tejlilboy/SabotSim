@@ -158,7 +158,7 @@ func _physics_process(dt: float) -> void:
 	if wind > 0.0 and _wind_wait % 30 == 0:
 		for z: Zone in zones + builder.things: for o: Array in z._loose: if o[0].feels_wind(player.gun.gravity): o[0].sleeping = false
 	for z: Zone in zones:
-		z.zone_tick(dt)
+		z.news -= dt; z.zone_tick(dt)
 		_away[z] = 0.0 if z == zone else _away.get(z, 0.0) + dt
 		if _away[z] > 4.0 and _away[z] - dt <= 4.0: z.left()
 
@@ -194,5 +194,5 @@ func _unhandled_input(e: InputEvent) -> void:
 func _process(_dt: float) -> void:
 	hud.note.text = "%s     %s     Gravity: %s%s" % [ZONES[zones.find(zone)].title, player.feel.capitalize(), GRAVITY[pull][0], ("     FREE CAM" if player.free_cam else "") + ("     Wind %.0f m/s" % wind if wind > 0.0 else "") + ("     Time %d%%" % roundi(time * 100) if time != 1.0 else "")]
 	for i in zones.size(): hud.places[i].here = zones[i] == zone
-	hud.status = zone.status()
+	hud.status = zone.status(); battle.here = zone == battle.zone
 	var a := zone.action(); hud.prompt = a.text if a else ""

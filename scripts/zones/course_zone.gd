@@ -72,7 +72,7 @@ func zone_tick(dt: float) -> void:
 	if next == 0: running = true; time = 0.0; better = false; _reset_seesaw()
 	next += 1
 	if next >= GATES.size():
-		running = false; next = 0; last = time
+		running = false; next = 0; last = time; news = NEWS
 		better = Scores.offer("course_" + player.feel, time, true)
 		_pop(clock(time), player.gait.pos + Vector3(0, 3.4, 0), RED if better else PALE)
 
@@ -82,11 +82,11 @@ func status() -> String:
 	var b := Scores.best("course_" + player.feel)
 	var tail := "    best (%s): %s" % [player.feel, clock(b)] if b > 0 else ""
 	if running: return "%s    next: %s%s" % [clock(time), GATES[next][0], tail]
-	if last > 0: return "Finished in %s%s%s" % [clock(last), ", new best!" if better else "", tail]
+	if news > 0.0: return "Finished in %s%s%s" % [clock(last), ", new best!" if better else "", tail]
 	return "Walk through START to begin" + tail
 
-func left() -> void: if running: running = false; next = 0
-func reset_zone() -> void: reset_objects(); running = false; next = 0; time = 0.0; last = -1.0; _reset_seesaw()
+func left() -> void: last = -1.0; news = 0.0; running = false; next = 0
+func reset_zone() -> void: reset_objects(); running = false; next = 0; time = 0.0; last = -1.0; news = 0.0; _reset_seesaw()
 
 func action() -> Dictionary:
 	if running or last > 0: return {"text": "Back to the start", "call": func() -> void: reset_zone(); player.place(global_position, global_rotation.y)}

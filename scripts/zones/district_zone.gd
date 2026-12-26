@@ -379,7 +379,7 @@ func status() -> String:
 	var b := Scores.best("district"); return "Big city    pick a mission in the menu under Battle" + ("    best: " + CourseZone.clock(b) if b > 0 else "")
 
 func action() -> Dictionary: return {} if battle.running or player.mode != SabotPlayer.Mode.WALK else {"text": ("Again: " if battle.result else "Start: ") + Battle.MISSIONS[battle.mission].name, "call": battle.start}
-func left() -> void: battle.stop()
+func left() -> void: battle.stop(); battle.result = []; battle.said_for = 0.0; news = 0.0
 ## In the middle of the streets, on the avenue, looking at the roundabout. The gate is for walking in.
 func start() -> Vector3: return node_at("a1")
 func reset_zone() -> void: battle.stop(); battle._clear(); reset_objects(); fill_pads()

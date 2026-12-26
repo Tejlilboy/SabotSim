@@ -329,13 +329,16 @@ func _draw_armor(c: Control) -> void:
 	for i in 20: c.draw_rect(Rect2(20 + i * 12.7, 46, 10.5, 12), (RED if low else INK) if a > i * 5.0 else SOFT)
 
 ## Over the whole screen during a mission: big messages, health over the tanks, who is taking aim, where a hit came from, and the result.
+## The panel with the result of a mission: a few seconds, and only in the city.
+func result_shows() -> bool: return battle.result and battle.here and battle.zone.news > 0.0 and battle.said_for <= 0.0 and p.mode == SabotPlayer.Mode.WALK
+
 func _draw_battle(c: Control) -> void:
 	if not battle: return
 	var mid := c.size / 2; const HOT := Color(0.96, 0.26, 0.18)
-	if battle.said_for > 0.0:
+	if battle.said_for > 0.0 and (battle.here or battle.running):
 		var t := _say(battle.said); var w := font.get_string_size(t, HORIZONTAL_ALIGNMENT_LEFT, -1, 38).x; var fade := clampf(battle.said_for * 2.0, 0.0, 1.0); var y := c.size.y * 0.22
 		c.draw_rect(Rect2(mid.x - w / 2 - 40, y - 42, w + 80, 58), Color(PAPER, 0.82 * fade)); c.draw_rect(Rect2(mid.x - w / 2 - 40, y - 42, w + 80, 3), Color(RED, fade)); _text(c, Vector2(mid.x - w / 2, y), t, 38, Color(INK, fade))
-	if battle.result and p.mode == SabotPlayer.Mode.WALK and battle.zone.here().length() < 200.0 and battle.said_for <= 0.0 and prompt:
+	if result_shows():
 		var b := Rect2(mid.x - 230, c.size.y * 0.17, 460, 40 + battle.result.size() * 30); c.draw_rect(b, Color(PAPER, 0.9)); c.draw_rect(Rect2(b.position, Vector2(b.size.x, 3)), RED)
 		for i in battle.result.size(): _text(c, b.position + Vector2(24, 40 + i * 30), battle.result[i], 24 if i == 0 else 19, RED if i == 0 else INK)
 	if not battle.running: return

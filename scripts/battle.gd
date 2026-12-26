@@ -27,6 +27,7 @@ var tanks := []
 var result := []              ## lines of the last result
 var said := ""                ## big line in the middle of the screen
 var said_for := 0.0
+var here := false             ## Sabot is in the city: nothing of a mission shows anywhere else
 var hits_from := []           ## [direction in the world, seconds left], for the red arcs
 var safe := 0.0               ## nothing hurts him just after he comes back
 var _shells := []
@@ -55,12 +56,12 @@ func _end(title: String, better := false) -> void:
 	result = [title + ("    new best!" if better else ""), "Tanks destroyed: %d" % kills, "Time: %s" % CourseZone.clock(time), "Hits: %d of %d shots" % [_landed, shots], "Knocked out: %d" % lost if mission == "deathmatch" else "Armor left: %d%%" % roundi(maxf(armor, 0.0))]
 	if mission == "deathmatch": result[1] += "    points: %d" % points
 	if mission == "stand": result[1] += "    wave: %d" % wave
-	say(title, 4.0)
+	say(title, 2.5); zone.news = 2.5 + Zone.NEWS
 	for t: Tank in alive(): t.remove()
 	tanks.clear(); _drop_shells()
 
 func _clear() -> void:
-	running = false; result = []; Blast.hurts = Callable()
+	running = false; result = []; zone.news = 0.0; said_for = 0.0; Blast.hurts = Callable()
 	for t: Variant in tanks: if is_instance_valid(t): t.remove()
 	for t: Node in zone.get_children(): if t is Tank: t.remove()
 	tanks.clear(); _drop_shells()

@@ -110,3 +110,11 @@ func _modes() -> void:
 		await ticks(400)
 	check(b.wave == 4 and b.tanks.size() == 5, "wave %d has %d tanks" % [b.wave, b.tanks.size()]); game.travel(0); await ticks(5); check(not b.running and b.tanks.is_empty(), "going to another zone ends it")
 	check(not Blast.hurts.is_valid(), "and barrels no longer count")
+	# results leave the screen again
+	var hud := game.hud; b.start("sweep"); check(b.running, "mission runs"); b.stop(); game._process(0.0); check(b.said_for > 0.0 and not hud.result_shows(), "first the title"); await ticks(330); game._process(0.0); check(hud.result_shows(), "then the result"); await ticks(1230); game._process(0.0); check(not hud.result_shows() and b.said_for <= 0.0, "and both are gone by themselves")
+	b.start("sweep"); b.stop(); await ticks(330); game.travel(3); game._process(0.0); check(not hud.result_shows() and b.said_for <= 0.0 and b.result.is_empty(), "leaving with a result on screen takes it away")
+	b.start("sweep"); await ticks(30); game.travel(0); game._process(0.0); check(not b.running and not hud.result_shows() and b.said_for <= 0.0, "leaving during a mission leaves nothing behind")
+	b.start("sweep"); await ticks(30); p.place(Vector3(0, 0, 34), 0.0); await ticks(600); game._process(0.0); check(game.zone == game.zones[3] and not b.running and not hud.result_shows() and b.said_for <= 0.0, "nor does walking out")
+	for q: Array in [[0, "Pop-up", func(r: Zone) -> void: r._result = "Pop-up run: 3 hits"], [2, "Finished", func(r: Zone) -> void: r.last = 20.0], [4, "All flags", func(r: Zone) -> void: r.last = 20.0], [5, "City cleared", func(r: Zone) -> void: r.last = 20.0]]:
+		var r: Zone = game.zones[q[0]]; game.travel(q[0]); q[2].call(r); r.news = Zone.NEWS; await ticks(5); var one := r.status(); await ticks(1230); check(one.begins_with(q[1]) and not r.status().begins_with(q[1]), "%s: the result goes away by itself" % r.name)
+		q[2].call(r); r.news = Zone.NEWS; game.travel(3); check(not r.status().begins_with(q[1]), "%s: and when he leaves" % r.name)
