@@ -1,5 +1,6 @@
 extends SceneTree
 ## godot --headless --path . -s tests/test_gait.gd
+## Add "-- real" or "-- arcade" to run one half, so both can run at the same time.
 ## Drives the gait through every stick direction and checks the walking rules on the actual model.
 const DT := 1.0 / 120.0
 const SIDE := {"FL": 0, "RL": 0, "FR": 1, "RR": 1}
@@ -46,7 +47,8 @@ func _make(feel: String) -> SabotGait:
 
 func _go() -> void:
 	rig = SabotRig.new(); root.add_child(rig); rig.load_skin("redwhite"); _rest = Transform3D.IDENTITY
-	for feel: String in ["real", "arcade"]:
+	var only := OS.get_cmdline_user_args()
+	for feel: String in (only if only else PackedStringArray(["real", "arcade"])):
 		for k: String in worst: worst[k] = 0.0
 		peak = []; held = 0; ticks = 0; print("\n== ", feel.to_upper())
 		var top := 0.0; var n := 0; var slow := {}
