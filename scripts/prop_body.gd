@@ -9,6 +9,7 @@ var broken := false
 signal smashed
 var _break_at := INF
 var _tick := 0
+static var _count := 0
 
 func setup(k: String, d: Dictionary, p: Dictionary) -> void:
 	kind = k; data = d; set_meta("kind", k)
@@ -17,6 +18,9 @@ func setup(k: String, d: Dictionary, p: Dictionary) -> void:
 	if d.has("com"): center_of_mass_mode = CENTER_OF_MASS_MODE_CUSTOM; center_of_mass = Vector3(0, d.com, 0)
 	if d.shape == "ball": angular_damp = 0.4
 	var mi := MeshInstance3D.new(); mi.mesh = p.mesh; mi.material_override = p.look; add_child(mi)
+	if k in ["foam_brick", "foam_plank", "tile", "crate"]: _count += 1; mi.material_override = Props.shade(k, (_count * 7) % 4)
+	for e: Array in p.extra:
+		var x := MeshInstance3D.new(); x.mesh = e[0]; var m := StandardMaterial3D.new(); m.albedo_color = e[1]; m.roughness = 0.6; x.material_override = m; add_child(x)
 	for s: Variant in p.shapes:
 		var c := CollisionShape3D.new(); c.shape = s[0] if s is Array else s
 		if s is Array: c.position = s[1]
@@ -56,8 +60,16 @@ func smash(at: Vector3, impulse: Vector3) -> void:
 				var o := Vector3((x + 0.5) * part.x, (y + 0.5) * part.y, (z + 0.5) * part.z) - size / 2
 				var where := global_transform * Transform3D(Basis.IDENTITY, o)
 				Debris.add(get_parent(), part * 0.94, where, mass / (n[0] * n[1] * n[2]), kind, linear_velocity + (where.origin - at).normalized() * 6.0 + impulse / maxf(mass, 0.02) * 0.15)
+	_wake_neighbours()
 	_present(false)
 	smashed.emit()
+
+## Whatever rested on this has to notice that it is gone.
+func _wake_neighbours() -> void:
+	var q := PhysicsShapeQueryParameters3D.new(); var s := SphereShape3D.new(); s.radius = get_child(0).get_aabb().size.length() * 0.5 + 0.3
+	q.shape = s; q.transform = global_transform; q.collision_mask = Props.LOOSE; q.exclude = [get_rid()]
+	for hit: Dictionary in get_world_3d().direct_space_state.intersect_shape(q, 32):
+		if hit.collider is RigidBody3D: hit.collider.sleeping = false; hit.collider.apply_central_impulse(Vector3.DOWN * hit.collider.mass * 0.05)
 
 func _present(on: bool) -> void:
 	visible = on; freeze = not on

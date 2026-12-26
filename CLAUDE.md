@@ -24,17 +24,21 @@ Tejwant does the hardware and the direction. You write the code. Explain what ch
 | `scripts/gait.gd` | Live walking for any stick direction, turning included. Scene-free, like the IK |
 | `scenes/walk_test.tscn` | Bare scene to try the walk. Already exported as `build/SabotWalkTest.exe` |
 | `tests/test_gait.gd` | Checks the walking rules in 24 directions plus random reversals. Run after touching the gait |
-| `scenes/yard_test.tscn` | Uneven ground and loose objects to push. The main scene for now |
+| `scenes/sandbox.tscn`, `scripts/sandbox.gd` | **The game.** `Sandbox.ZONES` is the list of zones: one line adds one to the map, fast travel and resets |
+| `scripts/zone.gd`, `scripts/zones/` | Base for zones (building blocks, objects, reset, status line, A button) and the zones themselves |
+| `scripts/game_menu.gd`, `scores.gd` | Pause menu; best results in `user://scores.json` |
+| `scenes/yard_test.tscn` | The older test yard. Several tests still drive it |
 | `scripts/sabot_body.gd` | His colliders, plus ground heights and wall distances for the gait |
 | `scripts/sabot_player.gd` | Driver input, walk and fire modes, chase and Sense cameras |
 | `scripts/sabot_gun.gd`, `ballistics.gd`, `data/tuning.json` | Wheels, gels, marks, landing prediction, and all their numbers |
-| `scripts/hud.gd` | The approved HUD, each part drawn in its own rectangle |
-| `scripts/world_look.gd` | Light, fog and floor until the world styles exist |
+| `scripts/hud.gd` | The approved HUD, each part drawn in its own rectangle. The feet and twist picture is the real model from above: he found a drawn diagram too basic |
+| `scripts/world_look.gd` | Light, sky and floor until the world styles exist |
 | `scripts/props.gd`, `prop_body.gd`, `debris.gd` | Table of materials and loose objects, how they sound and break, capped fading pieces |
 | `scripts/machines.gd`, `machine.gd`, `plate.gd` | Things with joints: steel plate, swinging target, wrecking ball, seesaw |
 | `scripts/hit_sounds.gd`, `source/sounds/make_hits.py` | Impact sounds per material, and the script that made the new ones |
 | `tests/run_all.sh` | Runs every test side by side, under a minute. Run after any change |
 | `tests/test_aim.gd`, `test_gun.gd` | Fire stance rules; gels, marker accuracy and firing rules |
+| `tests/test_zones.gd` | Scoring, rebuilding stacks, and a driver that walks the whole course |
 | `tests/test_physics.gd` | Stacks, breaking, joints, 500 objects |
 | `tests/test_terrain.gd`, `test_yard.gd` | Walking rules on ramps, stairs, rubble, gaps, walls and ledges; the real yard with physics |
 | `tests/test_rig.gd` | Run after touching the rig: `godot --headless --path . -s tests/test_rig.gd` |
@@ -94,7 +98,7 @@ Provide a sandbox reset in the pause menu and on D-pad left.
 - A foot in the air aims for where its home spot will be half a stance after landing, following the planned speed ramp, then locks on touchdown.
 - Walking and turning share one step budget, so doing both flat out slows him down (to about half speed at worst).
 - `set_feel("real")`: 10.6 cm/s, about 1 cm lift, servos peak near 430 deg/s, the no-load rating of an MG996R at 6 V. `set_feel("arcade")`: 17 cm/s, about 760 deg/s, which the real servos cannot do. He picked both speeds, so keep them.
-- `gait.ground` is a callable `(x, z) -> height` and `gait.hull` gives wall distances. He tilts and lifts the body to match, shortens or shifts steps to find a foothold, glides along edges he cannot climb, and stops when pushed straight at them. He must always be able to walk away from an edge (`test_yard.gd` checks it). Flat-ground walking is unchanged from the version he approved.
+- `gait.ground` is a callable `(x, z) -> height` and `gait.hull` gives wall distances. He tilts and lifts the body to match, shortens or shifts steps to find a foothold, glides along edges he cannot climb, and stops when pushed straight at them. He must always be able to walk away from an edge (`test_yard.gd` checks it). He crouches up to 3.6 cm under low ceilings (`gait.ceiling`), and planted feet ride up and down with moving ground. Flat-ground walking is unchanged from the version he approved.
 
 ## Walking rules (he has corrected these before)
 
@@ -144,6 +148,7 @@ Provide a sandbox reset in the pause menu and on D-pad left.
   3. **Dark range**, `style_dark.png`: charcoal world with warm range lights.
 - Keep each style in one resource (colors, lights, fog, materials, HUD theme) so adding a fourth is easy. The HUD is dark text on light panels for Pencil, light text on dark panels for the other two.
 - Pencil shader: outlines from depth and normals. **Anchor the hatching and paper grain to world surfaces** (triplanar), not to the screen, or it will swim when the camera moves. Apply the style in the Sense view too. Watch the frame rate with both views on.
+- **He dislikes heavy fog.** Keep the view open to the far end of the map in every style.
 - Keep the floor grid faint in every style. Red accents and Chakra Petch throughout.
 - HUD: mode, shots left, wheel state, compass heading, body twist dial with amber ends, foot contacts while walking.
 - Default skin is camo. Red and white is a setting.

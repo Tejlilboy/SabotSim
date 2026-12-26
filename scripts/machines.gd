@@ -47,8 +47,10 @@ static func swinging_target(to: Node3D, at: Vector3, heading := 0.0) -> Machine:
 	m.keep(t); hinge(m, f, t, Vector3(0, 4.25, 0)); return m
 
 ## Steel plate: a hit knocks it flat with a ding, and it stands up again after a few seconds.
-static func steel_plate(to: Node3D, at: Vector3, heading := 0.0) -> Machine:
-	var m := start(to, at, heading); var f := frame(); m.add_child(f)
+static func steel_plate(to: Node3D, at: Vector3, heading := 0.0, m: Machine = null) -> Machine:
+	if m: m.position = at; m.rotation.y = heading; to.add_child(m)
+	else: m = start(to, at, heading)
+	var f := frame(); m.add_child(f)
 	box(f, Vector3(1.1, 0.2, 0.5), Vector3(0, 0.1, 0), Color(0.35, 0.36, 0.38))
 	var p := Plate.new(); p.position = Vector3(0, 0.25, 0); p.collision_layer = Props.LOOSE; p.collision_mask = 0
 	box(p, Vector3(0.16, 0.7, 0.06), Vector3(0, 0.35, 0), Color(0.55, 0.57, 0.60)); rod(p, 0.5, 0.07, Vector3(0, 1.15, 0), Color(0.72, 0.73, 0.75), Vector3(PI / 2, 0, 0))
@@ -72,3 +74,13 @@ static func seesaw(to: Node3D, at: Vector3, heading := 0.0) -> Machine:
 	var p := mover(0.120, "wood"); p.position = Vector3(0, 0.9, 0); p.angular_damp = 0.5
 	box(p, Vector3(1.2, 0.12, 6.0), Vector3.ZERO, Color(0.70, 0.54, 0.35))
 	m.keep(p); hinge(m, f, p, Vector3(0, 0.9, 0)); return m
+
+## Lies flat until raised. A hit puts it down again.
+static func pop_up(to: Node3D, at: Vector3, heading := 0.0) -> Machine:
+	var m := steel_plate(to, at, heading); m.plate.pop_up = true; m.plate.stand()
+	return m
+
+## Steel plate that slides from side to side on a rail.
+static func rail_target(to: Node3D, at: Vector3, reach: float, speed: float) -> Machine:
+	var m := RailMachine.new(); m.reach = reach; m.speed = speed; steel_plate(to, at, 0.0, m)
+	var f := frame(); m.add_child(f); box(f, Vector3(reach * 2 + 1.4, 0.08, 0.7), Vector3(0, 0.04, 0), Color(0.35, 0.36, 0.38)); return m

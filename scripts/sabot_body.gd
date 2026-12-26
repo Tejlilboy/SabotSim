@@ -23,6 +23,7 @@ func setup(r: SabotRig, g: SabotGait) -> void:
 			_parts.append([b, l + p[0], l + p[1]])
 	gait.ground = ground
 	gait.hull = wall
+	gait.ceiling = overhead
 	follow()
 
 func _body() -> AnimatableBody3D:
@@ -50,6 +51,12 @@ func ground(x: float, z: float) -> float:
 	q.hit_from_inside = true
 	var hit := get_world_3d().direct_space_state.intersect_ray(q)
 	return hit.position.y if hit else top - 8.0
+
+## Lowest solid thing above a point, up to a little over his own height.
+func overhead(x: float, z: float) -> float:
+	var y := gait._y + 0.7
+	var hit := get_world_3d().direct_space_state.intersect_ray(PhysicsRayQueryParameters3D.create(Vector3(x, y, z), Vector3(x, y + 2.6, z), Props.WORLD))
+	return hit.position.y if hit else INF
 
 ## How far the hull can move before it meets something solid.
 func wall(at: Transform3D, motion: Vector3) -> Dictionary:

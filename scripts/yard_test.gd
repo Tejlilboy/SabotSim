@@ -1,7 +1,6 @@
-extends Node3D
+extends Zone
 ## The test yard: uneven ground, loose objects and a small range. The first piece of the sandbox.
 
-const STONE := Color(0.42, 0.43, 0.45)
 const PLACES := [["Range", Vector3(38, 0, 0), 0.0], ["Machines", Vector3(62, 0, 0), 0.0], ["Loose objects", Vector3(0, 0, 0), 0.0], ["Ramp", Vector3(-9, 0, -2), 0.0], ["Stairs", Vector3(9, 0, -2), 0.0],
 	["Rubble", Vector3(-20, 0, -2), 0.0], ["Hills", Vector3(20, 0, 0), 0.0], ["Stepping stones", Vector3(0, 0, 9), PI], ["Tunnel", Vector3(-11, 0, 9), PI]]
 ## True small-scale gravity looks sped up on a robot this big on screen. Tejwant picked Floaty. Falls take 1/sqrt(share) as long.
@@ -9,15 +8,10 @@ const GRAVITY := [["Floaty", 0.2], ["Soft", 0.4], ["True scale", 1.0]]
 const HELP := "Left stick / WASD: walk     Right stick / arrows / mouse: turn or aim     LB / Space: fire mode     RT / left click: fire (half pull or right click: spin wheels)
 Y / Q: swap views     Click right stick / V: free cam     D-pad up, down / R, E: zoom     B / T: reload     Click left stick / H: heavy round
 RB / Tab: next area     D-pad left / Backspace: put everything back     D-pad right / G: gravity     X / F: real or arcade     C: skin     L: aim arc     View / F1: hide this"
-var player := SabotPlayer.new()
 var hud := SabotHud.new()
 var place := 0
 var pull := 0
 var help_on := true
-var _machines := []
-var _rest_ticks := 0
-var _to_rest := []       # just placed: put to sleep once all their neighbours are there too
-var _loose := []         # [body, where it started]
 # shortcuts for the tests
 var gait: SabotGait:
 	get: return player.gait
@@ -31,6 +25,7 @@ var turn: float:
 	get: return player.turn
 
 func _ready() -> void:
+	player = SabotPlayer.new()
 	WorldLook.add_to(self)
 	_box(Vector3(3000, 2, 3000), Vector3(0, -1, 0), Color.WHITE, false)
 	_build_world()
@@ -67,13 +62,6 @@ func _process(_dt: float) -> void:
 	hud.note.label_settings.font_size = 15
 	hud.note.position = Vector2(28, 60)
 
-func _physics_process(_dt: float) -> void:
-	if _to_rest.is_empty(): return
-	# the engine only accepts this once the objects have been through a step together, so ask a few ticks in a row
-	for b: PropBody in _to_rest: PhysicsServer3D.body_set_state(b.get_rid(), PhysicsServer3D.BODY_STATE_SLEEPING, true)
-	_rest_ticks += 1
-	if _rest_ticks >= 3: _to_rest.clear(); _rest_ticks = 0
-
 func set_pull(i: int) -> void:
 	pull = i
 	player.gun.gravity = 98.1 * GRAVITY[i][1]
@@ -83,33 +71,11 @@ func set_pull(i: int) -> void:
 func restart() -> void:
 	player.gun.clear()
 	go_to(PLACES[place][1], PLACES[place][2])
-	Debris.clear()
-	for o: Array in _loose: o[0].put_back(); _to_rest.append(o[0])
-	_rest_ticks = 0
-	for m: Machine in _machines: m.reset()
+	reset_objects()
 
 func go_to(p: Vector3, heading: float) -> void: player.place(p, heading)
 
 # ---------------------------------------------------------------- building
-func _solid(mesh: Mesh, shape: Shape3D, at: Transform3D, color: Color, seen := true) -> void:
-	var b := StaticBody3D.new(); b.collision_layer = Props.WORLD; b.collision_mask = 0; b.transform = at
-	var pm := PhysicsMaterial.new(); pm.friction = 0.7; b.physics_material_override = pm
-	var c := CollisionShape3D.new(); c.shape = shape; b.add_child(c)
-	if seen:
-		var m := MeshInstance3D.new(); m.mesh = mesh
-		var mat := StandardMaterial3D.new(); mat.albedo_color = color; mat.roughness = 0.95; m.material_override = mat; b.add_child(m)
-	add_child(b)
-
-func _box(size: Vector3, at: Vector3, color := STONE, seen := true, turned := Vector3.ZERO) -> void:
-	var m := BoxMesh.new(); m.size = size
-	var s := BoxShape3D.new(); s.size = size
-	_solid(m, s, Transform3D(Basis.from_euler(turned), at), color, seen)
-
-## Wedge that climbs toward -Z, or toward +Z when flipped.
-func _ramp(w: float, h: float, length: float, at: Vector3, flip := false) -> void:
-	var m := PrismMesh.new(); m.size = Vector3(length, h, w); m.left_to_right = 1.0
-	_solid(m, m.create_convex_shape(), Transform3D(Basis(Vector3.UP, -PI / 2 if flip else PI / 2), at + Vector3(0, h / 2, 0)), STONE)
-
 func _build_world() -> void:
 	# ramp up, platform, steeper ramp down
 	_ramp(5, 2.0, 7.0, Vector3(-9, 0, -8.5))
@@ -179,14 +145,6 @@ func _build_loose() -> void:
 	_drop("carton", Vector3(-3, 0, -9)); _drop("carton", Vector3(-3, 1.1, -9))
 	for i in 3: _drop("foam_ball", Vector3(-10 + i, 2.0, -14))
 	for i in 3: _drop("paper_cup", Vector3(-12 + i, 0, 18))
-
-## Placed objects rest until touched, so stacks do not shift by themselves. Pass false for one that should fall.
-func _drop(kind: String, at: Vector3, resting := true) -> PropBody:
-	var b := Props.make(kind)
-	b.position = at + Vector3(0, Props.height(kind) / 2 + 0.003, 0)
-	add_child(b); b.home = b.global_transform; _loose.append([b, b.transform])
-	if resting: _to_rest.append(b); _rest_ticks = 0
-	return b
 
 func _build_machines() -> void:
 	var x := 62.0

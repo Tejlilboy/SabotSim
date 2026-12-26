@@ -21,6 +21,7 @@ const TABLE := {
 	"foam_block":  {"shape": "box", "size": [0.5, 0.5, 0.5], "mass": 0.005, "material": "foam", "color": Color(0.72, 0.24, 0.20)},
 	"foam_plank":  {"shape": "box", "size": [1.5, 0.3, 0.5], "mass": 0.006, "material": "foam", "color": Color(0.80, 0.79, 0.75)},
 	"foam_ball":   {"shape": "ball", "size": [0.35], "mass": 0.006, "material": "rubber", "color": Color(0.85, 0.62, 0.18)},
+	"foam_brick":  {"shape": "box", "size": [1.0, 0.5, 0.5], "mass": 0.010, "material": "foam", "color": Color(0.78, 0.36, 0.28)},
 	"wood_block":  {"shape": "box", "size": [0.4, 0.4, 0.8], "mass": 0.080, "material": "wood", "color": Color(0.70, 0.54, 0.35)},
 	"domino":      {"shape": "box", "size": [0.5, 1.0, 0.16], "mass": 0.008, "material": "wood", "color": Color(0.80, 0.79, 0.75)},
 	"empty_can":   {"shape": "can", "size": [0.33, 1.2], "mass": 0.014, "material": "tin", "color": Color(0.62, 0.65, 0.68)},
@@ -41,6 +42,13 @@ static func make(kind: String) -> PropBody:
 	b.setup(kind, d, parts(kind))
 	return b
 
+## The same color a little lighter or darker, so rows of bricks do not melt into one surface.
+static func shade(kind: String, step: int) -> Material:
+	var key := "%s shade %d" % [kind, step]
+	if not _cache.has(key):
+		var m: StandardMaterial3D = parts(kind).look.duplicate(); m.albedo_color = m.albedo_color.darkened(step * 0.09); _cache[key] = m
+	return _cache[key]
+
 static func height(kind: String) -> float:
 	var d: Dictionary = TABLE[kind]
 	match d.shape:
@@ -52,7 +60,7 @@ static func height(kind: String) -> float:
 static func parts(kind: String) -> Dictionary:
 	if _cache.has(kind): return _cache[kind]
 	var d: Dictionary = TABLE[kind]; var s: Array = d.size; var m: Dictionary = MATERIALS[d.material]
-	var mesh: Mesh; var shapes := []
+	var mesh: Mesh; var shapes := []; var extra := []
 	match d.shape:
 		"box":
 			mesh = BoxMesh.new(); mesh.size = Vector3(s[0], s[1], s[2])
@@ -79,28 +87,38 @@ static func parts(kind: String) -> Dictionary:
 			shapes.append(_hull(lid))
 		"bottle":
 			var h: float = s[1] / 2; var r: float = s[0]
-			mesh = _lathe([Vector2(0, h), Vector2(r * 0.4, h), Vector2(r * 0.4, h * 0.45), Vector2(r, h * 0.1), Vector2(r, -h), Vector2(0, -h)])
+			var out := [Vector2(0, h - 0.13), Vector2(r * 0.34, h - 0.13), Vector2(r * 0.34, h * 0.5)]
+			for i in 9:   # rounded shoulder
+				var t := i / 8.0; out.append(Vector2(r * lerpf(0.34, 1.0, sin(t * PI / 2)), lerpf(h * 0.42, h * 0.02, 1.0 - cos(t * PI / 2))))
+			for i in 5:   # rounded foot
+				var t := i / 4.0 * PI / 2; out.append(Vector2(r * (0.86 + 0.14 * cos(t)), -h + r * 0.14 * (1.0 - sin(t))))
+			out.append(Vector2(0, -h + 0.05))
+			mesh = _lathe(out)
+			extra = [[_lathe([Vector2(0, h), Vector2(r * 0.42, h), Vector2(r * 0.42, h - 0.16), Vector2(0, h - 0.16)]), Color(0.72, 0.20, 0.18)],
+				[_lathe([Vector2(r * 1.015, -h * 0.12), Vector2(r * 1.015, -h * 0.72)]), Color(0.90, 0.88, 0.82)]]
 			var low := CylinderShape3D.new(); low.radius = r; low.height = h * 1.1
 			var neck := CylinderShape3D.new(); neck.radius = r * 0.42; neck.height = h * 0.9
 			shapes = [[low, Vector3(0, -h * 0.45, 0)], [neck, Vector3(0, h * 0.55, 0)]]
 	var look := StandardMaterial3D.new(); look.albedo_color = d.color; look.roughness = 0.35 if d.material in ["tin", "steel", "glass"] else 0.85; look.metallic = 0.6 if d.material in ["tin", "steel"] else 0.0
 	var pm := PhysicsMaterial.new(); pm.friction = m.friction; pm.bounce = m.bounce
-	_cache[kind] = {"mesh": mesh, "look": look, "shapes": shapes, "surface": pm}
+	if d.material == "glass": look.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA; look.albedo_color.a = 0.72; look.metallic_specular = 0.8; look.roughness = 0.08
+	_cache[kind] = {"extra": extra, "mesh": mesh, "look": look, "shapes": shapes, "surface": pm}
 	return _cache[kind]
 
 static func _hull(pts: PackedVector3Array) -> ConvexPolygonShape3D:
 	var c := ConvexPolygonShape3D.new(); c.points = pts; c.margin = 0.004; return c
 
-## Spins an outline (radius, height) around the Y axis. Points run from the top, down the outside.
+## Spins an outline (radius, height) around the Y axis. Points run from the top, down the outside. Gentle bends come out smooth, sharp ones stay sharp.
 static func _lathe(line: Array) -> ArrayMesh:
-	var st := SurfaceTool.new(); st.begin(Mesh.PRIMITIVE_TRIANGLES); var n := 24
+	var st := SurfaceTool.new(); st.begin(Mesh.PRIMITIVE_TRIANGLES); var n := 28; var group := 0
 	for k in line.size() - 1:
-		st.set_smooth_group(k)
 		var a: Vector2 = line[k]; var b: Vector2 = line[k + 1]
+		if k > 0 and absf((a - (line[k - 1] as Vector2)).angle_to(b - a)) > 0.6: group += 1
+		st.set_smooth_group(group)
 		for i in n:
-			var u := TAU * i / n; var v := TAU * (i + 1) / n
+			var u := TAU * i / n; var v := TAU * ((i + 1) % n) / n
 			var q := [Vector3(cos(u) * a.x, a.y, sin(u) * a.x), Vector3(cos(v) * a.x, a.y, sin(v) * a.x), Vector3(cos(v) * b.x, b.y, sin(v) * b.x), Vector3(cos(u) * b.x, b.y, sin(u) * b.x)]
-			for t: Array in [[0, 1, 2], [0, 2, 3]]:
+			for t: Array in [[0, 2, 1], [0, 3, 2]]:   # clockwise seen from outside
 				if (q[t[0]] as Vector3).is_equal_approx(q[t[1]]) or (q[t[1]] as Vector3).is_equal_approx(q[t[2]]) or (q[t[0]] as Vector3).is_equal_approx(q[t[2]]): continue
 				for j: int in t: st.add_vertex(q[j])
 	st.generate_normals()

@@ -11,7 +11,11 @@ const SOFT := Color(0.09, 0.10, 0.12, 0.22)
 var p: SabotPlayer
 var font: Font = load("res://fonts/ChakraPetch.ttf")
 var note := Label.new()
+var status := ""       ## line under the compass
+var prompt := ""       ## what the A button does
 var _parts := []
+var _top := SubViewport.new()
+var _top_cam := Camera3D.new()
 
 class Part extends Control:
 	var hud: SabotHud
@@ -20,10 +24,12 @@ class Part extends Control:
 
 func setup(player: SabotPlayer) -> void:
 	p = player
+	_setup_top_view()
 	_part(_marker_main, Control.PRESET_FULL_RECT)
 	_inset = _part(_draw_inset, Control.PRESET_CENTER_BOTTOM)
 	_panel = _part(_draw_mode, Control.PRESET_BOTTOM_LEFT)
 	_dial = _part(_draw_dial, Control.PRESET_BOTTOM_RIGHT)
+	_part(_draw_lines, Control.PRESET_FULL_RECT)
 	_compass = _part(_draw_compass, Control.PRESET_CENTER_TOP)
 	note.position = Vector2(28, 20)
 	var s := LabelSettings.new(); s.font = font; s.font_size = 18; s.font_color = Color(0.97, 0.97, 0.96); s.outline_size = 5; s.outline_color = Color(0.1, 0.1, 0.12, 0.7); note.label_settings = s
@@ -45,7 +51,8 @@ func _process(dt: float) -> void:
 	var w := s.x * _inset_w; var h := w * 9.0 / 16.0
 	_inset.position = Vector2((s.x - w) / 2, s.y - h - 24); _inset.size = Vector2(w, h)
 	_panel.position = Vector2(28, s.y - 24 - 166); _panel.size = Vector2(292, 166)
-	_dial.position = Vector2(s.x - 28 - 236, s.y - 24 - 222); _dial.size = Vector2(236, 222)
+	_dial.position = Vector2(s.x - 28 - 280, s.y - 24 - 294); _dial.size = Vector2(280, 294)
+	_top.size = Vector2i((Vector2(264, 236) * get_viewport().get_screen_transform().get_scale()).round()); _aim_top_view()
 	_compass.position = Vector2(s.x / 2 - 220, 8); _compass.size = Vector2(440, 44)
 	# render the inset at the size it is really shown, so it stays sharp
 	var real := Vector2i((Vector2(w, h) * get_viewport().get_screen_transform().get_scale()).round())
@@ -93,33 +100,56 @@ func _draw_inset(c: Control) -> void:
 	_text(c, Vector2(13, 30), "Y", 16, INK, HORIZONTAL_ALIGNMENT_CENTER, 26)
 	_text(c, Vector2(48, 30), t, 18)
 
+## The real Sabot seen from straight above. In fire mode the picture stays with the feet, so the hull visibly twists over them.
+func _setup_top_view() -> void:
+	_top.transparent_bg = true; _top.msaa_3d = Viewport.MSAA_4X; _top.size = Vector2i(448, 400); _top.render_target_update_mode = SubViewport.UPDATE_ALWAYS
+	_top_cam.projection = Camera3D.PROJECTION_ORTHOGONAL; _top_cam.size = 5.2; _top_cam.cull_mask = SabotRig.SELF_LAYER; _top_cam.near = 0.1; _top_cam.far = 30.0
+	_top_cam.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
+	var e := Environment.new(); e.background_mode = Environment.BG_CLEAR_COLOR; e.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR; e.ambient_light_color = Color.WHITE; e.ambient_light_energy = 0.75; _top_cam.environment = e
+	_top.add_child(_top_cam); add_child(_top); _top_cam.make_current()
+
+func _aim_top_view() -> void:
+	var at := p.rig.body.get_global_transform_interpolated().origin
+	var up := Basis(Vector3.UP, p.gait.stance if p.mode == SabotPlayer.Mode.FIRE else p.gait.yaw)
+	_top_cam.global_transform = Transform3D(up * Basis(Vector3.RIGHT, -PI / 2), Vector3(at.x, at.y + 12.0, at.z))
+
 func _draw_dial(c: Control) -> void:
 	var fire := p.mode == SabotPlayer.Mode.FIRE
-	_card(c, INK)
-	var o := Vector2(c.size.x / 2, 142)
+	_card(c, RED if fire else INK)
 	var up := 0
 	for l: String in SabotGait.LEGS: if p.gait.air[l]: up += 1
 	var tw := p.gait.twist_deg()
-	_text(c, Vector2(20, 38), "Twist" if fire else "Feet", 19)
-	_text(c, Vector2(100, 38), ("%d° %s" % [roundi(absf(tw)), "left" if tw > 0 else "right"] if roundi(absf(tw)) > 0 else "0°") if fire else "%d down" % (4 - up), 19, INK, HORIZONTAL_ALIGNMENT_RIGHT, c.size.x - 120)
-	# feet where they really are, seen from above. The hull turns over them in fire mode
-	var base := p.gait.stance if fire else p.gait.yaw
-	var hull := deg_to_rad(-tw) if fire else 0.0
+	_text(c, Vector2(20, 36), "Twist" if fire else "Feet", 19)
+	_text(c, Vector2(100, 36), ("%d° %s" % [roundi(absf(tw)), "left" if tw > 0 else "right"] if roundi(absf(tw)) > 0 else "0°") if fire else "%d down" % (4 - up), 19, INK, HORIZONTAL_ALIGNMENT_RIGHT, c.size.x - 120)
+	var pic := Rect2(8, 50, c.size.x - 16, c.size.y - 58)
+	var k := pic.size.y / 5.2; var o := pic.get_center()
+	# contact pads under the feet: filled when standing, red ring while lifted
+	var base := Basis(Vector3.UP, -(p.gait.stance if fire else p.gait.yaw))
 	for l: String in SabotGait.LEGS:
-		var d: Vector3 = Basis(Vector3.UP, -base) * ((p.gait.feet[l] as Vector3) - p.gait.pos)
-		var f := o + Vector2(d.x, d.z).limit_length(2.6) * 29.0
-		var h: Array = p.rig.rig.legs[l].hip
-		c.draw_line(o + (Vector2(h[0], h[2]) * 29.0).rotated(hull), f, Color(0.45, 0.48, 0.52), 5.0, true)
-		if p.gait.air[l]: c.draw_circle(f, 9, PAPER); c.draw_arc(f, 7.5, 0, TAU, 24, RED, 3.0, true)
-		else: c.draw_circle(f, 9, INK, true, -1.0, true)
-	var shape := PackedVector2Array()
-	for q: Vector2 in [Vector2(-10, -27), Vector2(10, -27), Vector2(18, -17), Vector2(18, 17), Vector2(10, 27), Vector2(-10, 27), Vector2(-18, 17), Vector2(-18, -17), Vector2(-10, -27)]: shape.append(o + q.rotated(hull))
-	c.draw_colored_polygon(shape.slice(0, 8), Color(0.97, 0.97, 0.96)); c.draw_polyline(shape, INK, 2.5, true)
-	c.draw_line(o + Vector2(0, 4).rotated(hull), o + Vector2(0, -66 if fire else -44).rotated(hull), RED if fire else INK, 7.0, true)
+		var d: Vector3 = base * ((p.gait.feet[l] as Vector3) - p.gait.pos)
+		var f := o + Vector2(d.x, d.z) * k
+		if p.gait.air[l]: c.draw_arc(f, 12, 0, TAU, 32, RED, 2.5, true)
+		else: c.draw_circle(f, 12, Color(INK, 0.16), true, -1.0, true); c.draw_arc(f, 12, 0, TAU, 32, Color(INK, 0.75), 1.5, true)
+	c.draw_texture_rect(_top.get_texture(), pic, false)
 	if fire:
-		var room := p.gait.twist_room(p.gait.pitch)
-		c.draw_arc(o, 78, -PI / 2 - room, -PI / 2 + room, 32, INK, 4.0, true)
-		for s: float in [-1.0, 1.0]: c.draw_arc(o, 78, -PI / 2 + s * room * 0.8, -PI / 2 + s * room, 8, AMBER, 7.0, true)
+		var room := p.gait.twist_room(p.gait.pitch); var r := 2.42 * k
+		c.draw_arc(o, r, -PI / 2 - room, -PI / 2 + room, 40, Color(INK, 0.25), 8.0, true)
+		for s: float in [-1.0, 1.0]: c.draw_arc(o, r, -PI / 2 + s * room * 0.8, -PI / 2 + s * room, 10, AMBER, 8.0, true)
+		var a := -PI / 2 - deg_to_rad(tw)
+		var close := absf(tw) > rad_to_deg(room) * 0.8
+		c.draw_arc(o, r, -PI / 2, a, 24, AMBER if close else RED, 4.0, true)
+		var tip := o + Vector2.from_angle(a) * (r - 6); var side := Vector2.from_angle(a + PI / 2) * 6.0
+		c.draw_colored_polygon(PackedVector2Array([tip, tip - Vector2.from_angle(a) * 12 + side, tip - Vector2.from_angle(a) * 12 - side]), AMBER if close else RED)
+
+func _draw_lines(c: Control) -> void:
+	if status:
+		var w := font.get_string_size(status, HORIZONTAL_ALIGNMENT_LEFT, -1, 20).x + 36.0
+		c.draw_rect(Rect2(c.size.x / 2 - w / 2, 58, w, 34), Color(INK, 0.82)); _text(c, Vector2(c.size.x / 2 - w / 2, 82), status, 20, Color.WHITE, HORIZONTAL_ALIGNMENT_CENTER, w)
+	if prompt:
+		var w := font.get_string_size(prompt, HORIZONTAL_ALIGNMENT_LEFT, -1, 20).x + 74.0
+		var at := Vector2(c.size.x / 2 - w / 2, _inset.position.y - 50)
+		c.draw_rect(Rect2(at, Vector2(w, 38)), PAPER); c.draw_circle(at + Vector2(24, 19), 13, Color(0.16, 0.50, 0.24), true, -1.0, true)
+		_text(c, at + Vector2(11, 25), "A", 17, Color.WHITE, HORIZONTAL_ALIGNMENT_CENTER, 26); _text(c, at + Vector2(48, 26), prompt, 20)
 
 func _draw_compass(c: Control) -> void:
 	c.draw_rect(Rect2(Vector2.ZERO, c.size), PAPER)

@@ -21,6 +21,9 @@ var height := 0.017           ## body height above the feet (CAD pose)
 var ground := func(_x: float, _z: float) -> float: return 0.0
 ## Optional. (body pose, motion) -> {"d": free distance, "n": wall normal}. Zero motion only asks if the pose fits.
 var hull := Callable()
+## Optional. (x, z) -> height of the lowest thing overhead, INF when clear. He crouches to fit.
+var ceiling := Callable()
+var crouch := 0.0             ## how far the body is lowered right now
 
 const MAX_GRADE := 0.55       # steepest body tilt, rise over run
 const STEP_UP := 0.35         # a foothold further above or below the body's own plane is refused
@@ -28,6 +31,8 @@ const STEP_DOWN := 0.40
 const BELLY := 0.30           # ground may rise this far above the feet before the body lifts to clear it
 const RAISE := 0.28           # how far he stands up taller to get a foot onto a high edge
 const TWIST := deg_to_rad(27.5)
+const TALL := 2.42            # top of the magazine above the feet
+const CROUCH := 0.36          # lowest he can go and still walk
 const LOOK := [0.15, 0.3, 0.45, 0.6]
 
 var pos := Vector3.ZERO       ## body position on the ground plane
@@ -77,7 +82,7 @@ func _init(rig: Dictionary) -> void:
 func reset(p: Vector3, y: float) -> void:
 	pos = p; yaw = y; vel = Vector2.ZERO; spin = 0.0; phase = 0.0; _plan = Vector2.ZERO; _plan_spin = 0.0; _idle = true; _lean = Vector3.ZERO
 	_grade = Vector2.ZERO; _y = ground.call(p.x, p.z); _boost = 0.0; _raise_for = 0.0; _probe_in = 0
-	stance = y; pitch = 0.0; _queue = []; _base = {}
+	crouch = 0.0; stance = y; pitch = 0.0; _queue = []; _base = {}
 	for i in 4:   # let the tilt and the footholds agree with each other
 		for l: String in LEGS:
 			feet[l] = _home(l, pos, yaw); air[l] = false; _base[l] = feet[l].y
@@ -104,6 +109,7 @@ static func shape(raw: Vector2, dead := 0.12) -> Vector2:
 func update(dt: float, stick: Vector2, turn: float) -> void:
 	stick = stick.limit_length(1.0)
 	stance = yaw
+	_ride()
 	var want := stick * top_speed()
 	var want_spin := -clampf(turn, -1, 1) * max_turn
 	var lim := _terrain_limit(want, want_spin)
@@ -141,6 +147,7 @@ func is_walking() -> bool: return not _idle
 ## turn: -1..1, + is right.  lean: wanted body lean in radians.  square: bring the feet back under the hull, before walking off.
 func aim(dt: float, turn: float, lean: float, square := false) -> void:
 	vel = Vector2.ZERO; _plan = Vector2.ZERO; _plan_spin = 0.0
+	_ride()
 	var room := minf(twist_room(pitch), twist_room(lean))
 	var twist := wrapf(yaw - stance, -PI, PI)
 	if _queue.is_empty() and (absf(twist) > room * 0.8 or (square and absf(twist) > 0.03)):
@@ -263,6 +270,26 @@ func _ground_plane() -> Array:
 	g = g.limit_length(MAX_GRADE)
 	return [g, c.y + g.x * (pos.x - c.x) + g.y * (pos.z - c.z)]
 
+## A planted foot goes up and down with whatever it stands on, such as a seesaw.
+func _ride() -> void:
+	for l: String in LEGS:
+		if air[l]: continue
+		var y: float = ground.call(feet[l].x, feet[l].z) + float(_rig.legs[l].foot_rest[1])
+		if absf(y - feet[l].y) < 0.15: feet[l].y = y; _base[l] = y
+
+## Lowers the body when something low is above it or ahead of it.
+func _duck(dt: float) -> void:
+	if not ceiling.is_valid(): return
+	var low := INF; var flat := _y + crouch
+	var ahead := _dir if vel.length() > 0.02 or _plan.length() > 0.02 else Vector3.ZERO
+	for z: float in [-2.0, -1.0, 0.0, 1.0]:
+		var q := pos + _frame(yaw) * Vector3(0, 0, z)
+		low = minf(low, ceiling.call(q.x, q.z) - flat)
+		if ahead != Vector3.ZERO:
+			for d: float in [0.6, 1.2]: low = minf(low, ceiling.call(q.x + ahead.x * d, q.z + ahead.z * d) - flat)
+	var want := clampf(TALL + 0.06 - low, 0.0, CROUCH) if low < TALL + 0.06 else 0.0
+	crouch = move_toward(crouch, want, dt * 0.45)
+
 ## Tilts and raises the body to match the ground, without pulling a planted foot out of reach.
 func _follow_ground(dt: float) -> void:
 	var g := _ground_plane()
@@ -273,7 +300,8 @@ func _follow_ground(dt: float) -> void:
 		up = maxf(up, ground.call(q.x, q.z) - (y + g[0].x * (q.x - pos.x) + g[0].y * (q.z - pos.z)) - BELLY)
 	_raise_for = maxf(_raise_for - dt, 0.0)
 	_boost = move_toward(_boost, RAISE if _raise_for > 0.0 else 0.0, dt * 0.6)
-	y += clampf(maxf(up, _boost), 0.0, 0.35)
+	_duck(dt)
+	y += clampf(maxf(up, _boost), 0.0, 0.35) - crouch
 	var was_grade := _grade; var was_y := _y
 	var fine := _planted_ok(_pose(pos, yaw))
 	_grade = _grade.lerp(g[0], 1.0 - exp(-dt * 6.0))
@@ -370,8 +398,8 @@ func _spot(l: String, mid: Array, land: Array) -> Vector3:
 	return Vector3.INF
 
 func _can_stand(l: String, q: Vector3, mid: Array, land: Array) -> bool:
-	var dy := q.y - float(_rig.legs[l].foot_rest[1]) - _plane(q)
-	if absf(dy) < 0.001 and _grade == Vector2.ZERO: return true   # flat floor: _fit() already checked the stride
+	var dy := q.y - float(_rig.legs[l].foot_rest[1]) - _plane(q) - crouch   # crouching does not make the ground a step
+	if crouch == 0.0 and absf(dy) < 0.001 and _grade == Vector2.ZERO: return true   # flat floor: _fit() already checked the stride
 	if dy > STEP_UP or dy < -STEP_DOWN: return false
 	return _ok(l, _pose(mid[0], mid[1]).affine_inverse() * q) and _ok(l, _pose(land[0], land[1]).affine_inverse() * q)
 
@@ -383,7 +411,7 @@ func _fit(v: Vector2, w: float) -> float:
 	for l: String in LEGS:
 		var g := _home(l, pos, yaw)
 		var dy := g.y - float(_rig.legs[l].foot_rest[1]) - _plane(g)
-		rise[l] = 0.0 if absf(dy) < 0.02 else clampf(dy, -0.4, 0.25)
+		rise[l] = 0.0 if absf(dy) < 0.02 else clampf(dy, -0.4, 0.25 + crouch)
 	for i in 30:
 		var k := 1.0 - i * 0.03
 		var good := true

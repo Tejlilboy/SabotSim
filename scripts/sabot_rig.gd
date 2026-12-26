@@ -4,6 +4,7 @@ extends Node3D
 
 const LEGS := ["FL", "FR", "RL", "RR"]
 const SKINS := {"camo": "res://models/sabot_camo.glb", "redwhite": "res://models/sabot_redwhite.glb"}
+const SELF_LAYER := 2     ## picture layer that only holds Sabot, for the top view in the HUD
 var rig: Dictionary
 var body: Node3D          ## move this for body height, twist and lean
 var angles := {}          ## last solved leg angles, for the servo monitor
@@ -19,6 +20,7 @@ func load_skin(skin: String) -> void:
 	var root: Node = load(SKINS[skin]).instantiate()
 	add_child(root)
 	body = root
+	for m: Node in root.find_children("*", "VisualInstance3D", true, false): (m as VisualInstance3D).layers = 1 | SELF_LAYER
 	_n.clear(); _rest.clear()
 	for c: Node in root.find_children("*", "Node3D", true, false):
 		_n[String(c.name)] = c
