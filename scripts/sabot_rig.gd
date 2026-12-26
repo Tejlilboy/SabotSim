@@ -21,6 +21,7 @@ func load_skin(skin: String) -> void:
 	add_child(root)
 	body = root
 	for m: Node in root.find_children("*", "VisualInstance3D", true, false): (m as VisualInstance3D).layers = 1 | SELF_LAYER
+	WorldLook.add_bot(self)
 	_n.clear(); _rest.clear()
 	for c: Node in root.find_children("*", "Node3D", true, false):
 		_n[String(c.name)] = c

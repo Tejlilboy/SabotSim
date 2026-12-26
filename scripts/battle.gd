@@ -70,8 +70,8 @@ func _drop_shells() -> void:
 
 func _spawn(kind: String) -> void:
 	# at a crossing far from Sabot, out of his sight, and not on top of another tank
-	var best := Vector2i.ZERO; var most := -INF
-	for n: Vector2i in zone.nodes():
+	var best := "gate"; var most := -INF
+	for n: String in zone.nodes():
 		var at := zone.node_at(n); var d := at.distance_to(player.gait.pos); if tanks.any(func(t: Tank) -> bool: return t.global_position.distance_to(at) < 9.0): continue
 		var score := -absf(d - 75.0) + _rng.randf() * 45.0 - (200.0 if d < 38.0 else 0.0) - (60.0 if zone.open(at + Vector3(0, 1.5, 0), player.gait.pos + Vector3(0, 2.4, 0)) else 0.0)
 		if score > most: most = score; best = n
@@ -135,8 +135,7 @@ func in_way(t: Tank) -> bool:
 ## Picks where to drive once it has nothing left to do: a crossing from which it can see down Sabot's street.
 func think(t: Tank, far: float) -> void:
 	if t.path or (t.sees and far < t.data.far): return
-	var from := zone.nearest(t.global_position); var me := zone.nearest(player.gait.pos); var to: Vector2i = me + [Vector2i(1, 0), Vector2i(-1, 0), Vector2i(0, 1), Vector2i(0, -1), Vector2i.ZERO][_rng.randi() % 5]
-	if not zone.is_node(to): to = me
+	var from := zone.nearest(t.global_position); var me := zone.nearest(player.gait.pos); var around := zone.next_to(me) + [me]; var to: String = around[_rng.randi() % around.size()]
 	t.path = zone.route(from, to, t.global_position)
 	if t.path.is_empty(): t.path = zone.route(from, me if me != from else zone.nodes()[_rng.randi() % zone.nodes().size()], t.global_position)
 

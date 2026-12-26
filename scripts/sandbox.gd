@@ -11,7 +11,7 @@ const ZONES := [
 	{"title": "Terrain field", "about": "Hills, craters, mud and gravel, a flag run and curling on ice.", "short": "Terrain", "script": preload("res://scripts/zones/terrain_zone.gd"), "at": Vector3(-50, 0, 72), "area": Rect2(-27, -53, 54, 62)},
 	{"title": "Mini city", "about": "Ruined streets, cars, red barrels, and 11 hidden targets.", "short": "City", "script": preload("res://scripts/zones/city_zone.gd"), "at": Vector3(50, 0, 72), "area": Rect2(-25, -48, 50, 57)},
 	{"title": "Machine park", "about": "Hit a red plate and something happens.", "short": "Machines", "script": preload("res://scripts/zones/park_zone.gd"), "at": Vector3(0, 0, 88), "area": Rect2(-22, -40, 44, 49)},
-	{"title": "Battle district", "about": "Eight times the mini city. Missions against tanks that hunt you.", "short": "Battle", "script": preload("res://scripts/zones/district_zone.gd"), "at": Vector3(164, 0, 92), "area": Rect2(-80, -152, 160, 158)},
+	{"title": "Battle district", "about": "A ruined city of 25 x 27 m. Missions against tanks that hunt you.", "short": "Battle", "script": preload("res://scripts/zones/district_zone.gd"), "at": Vector3(164, 0, 92), "area": Rect2(-80, -264, 256, 270)},
 ]
 ## True small-scale gravity looks sped up on a robot this big on screen. Tejwant picked Floaty. Falls take 1/sqrt(share) as long.
 ## The first three are on the D-pad, the rest in the physics panel. The last one is his own, set with a slider.

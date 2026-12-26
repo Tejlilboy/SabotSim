@@ -54,7 +54,9 @@ Tejwant does the hardware and the direction. You write the code. Explain what ch
 | `scripts/zones/city_zone.gd`, `blast.gd` | Ruined houses from the `HOUSES` table, cars, exploding barrels, timed sweep |
 | `scripts/zones/park_zone.gd`, `flap.gd`, `fan.gd` | Machines set off by red plates, each a "station" with its own reset. Hinged panels, wind |
 | `tests/test_places.gd` | Parts 0 to 5: flags in both feels, ice and mud, city, machines, bridge |
-| `scripts/zones/district_zone.gd` | **Battle district** (v0.13): 5 x 5 streets, blocks from the `PLAN` table (tower, quad, plaza, ruin, yard, deck). Also the street map the tanks drive by |
+| `scripts/zones/district_zone.gd` | **Battle district** (v0.14): a ruined city, about 25 x 27 m. `NODES` (crossings) and `ROADS` (from, to, kind, corners to round off) are the whole street plan; blocks, pavements, buildings, markings and the tanks' routes follow from it. The ring road comes first, in order. `SPECIAL` holds the plaza, park, yards, deck and tower |
+| `scripts/ruins.gd` | Ruined buildings (one line in `HOUSES` each), rubble heaps, bare trees. Each is made once and shared by all copies |
+| `textures/`, `shaders/real.gdshader`, `sky_real`, `dust` | **Realistic style** (v0.14): CC0 pictures from Poly Haven. `WorldLook.SURFACES` says which one goes on what; `paint(..., what)` picks it (road, wall, concrete, pavement, sand, rubble) |
 | `scripts/battle.gd`, `tank.gd` | Missions (`MISSIONS`), difficulty (`LEVELS`), tank types (`Tank.KINDS`), shells, armor. A tank without a battle is a practice target from the spawn menu |
 | `tests/test_battle.gd` | Parts 0 to 4: streets, damage, a whole mission, armor and repair, the other missions; also the v0.13 fixes |
 | `scripts/catalog.gd`, `built.gd` | **Spawn menu list**: one line in `GROUPS` and a case in `make()` adds a thing. Loose objects appear by themselves. `act` = what a link sets off |
@@ -65,7 +67,7 @@ Tejwant does the hardware and the direction. You write the code. Explain what ch
 | `scripts/sound.gd`, `shot_sound.gd`, `robot_sound.gd` | Sound settings and channels, the layered shot, motors, steps and servos |
 | `sounds/` | Shot layers, motors, servos, steps, splats, hits, menu |
 | `reference/look_1..3.png` | The approved layout and HUD. The robot in them is a stand-in, and the white world is replaced by the styles below |
-| `reference/style_pencil.png`, `style_grey.png`, `style_dark.png` | The approved world styles |
+| `reference/style_pencil.png`, `style_grey.png`, `style_dark.png`, `look_realistic.png` | The approved world styles, and his photo for the realistic one |
 | `reference/walking_code_from_render.py` | The gait he liked, in Python. `gait.gd` already replaces it. Kept for reference |
 
 Do not edit the exports in `source/` by hand.
@@ -169,13 +171,13 @@ Provide a sandbox reset in the pause menu and on D-pad left.
 - Default: 3rd person full screen, with the barrel (Sense) camera in an inset at the bottom center. The inset grows slightly in fire mode. Y swaps them.
 - Sense camera is the `sense_cam` node on the gun, looking along the barrel, about 62 degrees horizontal field of view.
 - 3rd person camera is smooth and damped, frames Sabot slightly above center, and never goes through objects.
-- **World style is a setting with three choices, switchable live without restarting.** Plain white was dropped because it tires the eyes.
+- **World style is a setting with four choices, switchable live without restarting.** Plain white was dropped because it tires the eyes.
   1. **Pencil**, `style_pencil.png`: grey paper, graphite outlines and hatching on the world, white chalk on lit faces, muted red-pencil targets. Sabot stays in full color with pencil outlines.
   2. **Grey studio (default, his choice in v0.8)**, `style_grey.png`: plain mid-grey world, soft shadows.
   3. **Dark range**, `style_dark.png`: charcoal world with warm range lights.
 - Keep each style in one resource (colors, lights, fog, materials, HUD theme) so adding a fourth is easy. The HUD is dark text on light panels for Pencil, light text on dark panels for the other two.
 - Pencil shader: outlines from depth and normals. **Anchor the hatching and paper grain to world surfaces** (triplanar), not to the screen, or it will swim when the camera moves. Apply the style in the Sense view too. Watch the frame rate with both views on.
-- Asked for (Dec 2026): a fourth, **realistic** style. Waiting for his reference pictures, his yes to downloading free textures, and whether Sabot should look worn.
+- **Realistic** (v0.14), `look_realistic.png`: the fourth style, after his photo of a bombed-out city. Teal sky, warm low sun, sand and dust, no floor grid. Sabot keeps his own paint with a light layer of dust: my choice, he has not said whether he wants him clean or worn.
 - **He dislikes heavy fog.** Keep the view open to the far end of the map in every style.
 - Keep the floor grid faint in every style. Red accents and Chakra Petch throughout.
 - Compass (v0.8): slim strip with N/E/S/W, heading in the middle, and amber markers with distance to the other zones. Nothing may cover it: help text belongs in the menu.
@@ -232,6 +234,7 @@ Build it from reusable pieces, one scene per object, so adding more later is qui
 - Sleep idle objects, and cap and fade old gels and debris. Stay above 60 fps with about 500 loose objects awake or asleep on his PC. Measure it, do not assume.
 - New tests that load the sandbox must set `Scores.keep`, `Sound.keep`, `Settings.keep`, `Builder.keep` and `HudLayout.keep` to false, or they overwrite his own files.
 - A shape query lists a hollow cup once per collision piece (11 times). Use `Props.found()` before pushing anything, or it flies off.
+- **First use of an effect freezes the game** while the driver builds its shader (the first shot: 0.6 s). Show every new effect once in `Sandbox._warm_up()`. To see it in a test, start with an empty `APPDATA` and `LOCALAPPDATA` and `AMD_VK_USE_PIPELINE_CACHE=0`; with a warm cache it hides.
 - **Graphics driver hangs on his PC** (Windows event 141, since before this project): v0.8 went down with one at 1440p, full screen, no frame limit. Keep the frame limit (120 by default). Run graphics tests in a window at 60 fps, never uncapped.
 - Physics tests run headless, like the gait tests: stacks stay up, gel never passes through a wall, nothing falls through the floor.
 

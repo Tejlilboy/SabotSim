@@ -29,20 +29,24 @@ func _streets() -> void:
 	game.travel(game.zones.find(z)); await ticks(5); check(p.body.wall(p.gait.body_transform(), Vector3.ZERO).d > 0.0, "the start is free")
 	# every street is wide enough for the heaviest tank, on both sides
 	var s := BoxShape3D.new(); s.size = Vector3(3.0, 1.6, 4.9); var q := PhysicsShapeQueryParameters3D.new(); q.shape = s; q.collision_mask = Props.WORLD; var bad := 0; var n := 0
-	for a: Vector2i in z.nodes():
-		for d: Vector2i in [Vector2i(1, 0), Vector2i(-1, 0), Vector2i(0, 1), Vector2i(0, -1)]:
-			if not z.is_node(a + d): continue
-			var way := z.route(a, a + d, z.node_at(a)); if way.size() != 2: bad += 1; continue
-			for i in 12: var at: Vector3 = (way[0] as Vector3).lerp(way[1], i / 11.0); q.transform = Transform3D(Basis.looking_at(way[1] - way[0]), at + Vector3(0, 1.0, 0)); n += 1; if not root.world_3d.direct_space_state.intersect_shape(q, 1).is_empty(): bad += 1
+	for a: String in z.nodes():
+		check(z.next_to(a).size() >= 2, "%s: %d roads" % [a, z.next_to(a).size()])
+		for to: String in z.nodes():
+			if to == a: continue
+			var way := [z.node_at(a)] + z.route(a, to, z.node_at(a))
+			for k in way.size() - 1:
+				var far: float = way[k].distance_to(way[k + 1]); if far < 0.05: continue
+				for i in int(far / 2.0) + 1: q.transform = Transform3D(Basis.looking_at(way[k + 1] - way[k]), (way[k] as Vector3).lerp(way[k + 1], i * 2.0 / maxf(far, 2.0)) + Vector3(0, 1.0, 0)); n += 1; var hit := root.world_3d.direct_space_state.intersect_shape(q, 1); if not hit.is_empty(): bad += 1; if bad < 12: print("      %s to %s blocked at %s" % [a, to, z.to_local(q.transform.origin)])
+	check(z.houses > 60, "%d buildings" % z.houses)
 	check(bad == 0, "tanks fit through every street: %d of %d places blocked" % [bad, n])
 	# a tank drives across the whole district
 	game.set_physics_process(false); b.running = true; p.place(Vector3(0, 0, 0), 0.0)
-	var t := tank("light", z.node_at(Vector2i(0, 0))); t.battle = b; b.tanks = [t]; b._wait = 999.0; t.path = z.route(Vector2i(0, 0), Vector2i(4, 4), t.global_position); var secs := 0.0; var far := z.node_at(Vector2i(4, 4))
-	while t.global_position.distance_to(far) > 7.0 and secs < 200: await ticks(12); secs += 0.1; b._wait = 999.0
-	check(t.global_position.distance_to(far) < 8.0, "a tank crosses the district in %.0f s" % secs)
+	var t := tank("light", z.node_at("a1")); t.battle = b; b.tanks = [t]; b._wait = 999.0; t.path = z.route("a1", "e4", t.global_position); var secs := 0.0; var far := z.node_at("e4")
+	while t.global_position.distance_to(far) > 10.0 and secs < 200: await ticks(12); secs += 0.1; b._wait = 999.0
+	check(t.global_position.distance_to(far) < 12.0, "a tank crosses the district in %.0f s" % secs)
 	# Sabot goes down the first street and through an alley
 	game.set_physics_process(true); b._clear(); game.travel(game.zones.find(z)); p.gait.set_feel("arcade"); p.feel = "arcade"
-	for to: Vector3 in [Vector3(3.0, 0, -12), Vector3(18, 0, -12), Vector3(48, 0, -14), Vector3(48, 0, -40)]:
+	for to: Vector3 in [Vector3(3.0, 0, -16), Vector3(4.5, 0, -40), Vector3(4.5, 0, -57), Vector3(22, 0, -57)]:
 		var goal := z.to_global(to); var left := 60.0
 		while left > 0.0:
 			var d := goal - p.gait.pos; d.y = 0; if d.length() < 1.0: break
@@ -51,7 +55,7 @@ func _streets() -> void:
 	p.stick = Vector2.ZERO; p.turn = 0.0
 
 func _damage() -> void:
-	game.travel(game.zones.find(z)); var at := z.to_global(Vector3(0, 0, -16)); var hp := []
+	game.travel(game.zones.find(z)); var at := z.to_global(Vector3(3, 0, -16)); var hp := []
 	for way: Vector3 in [Vector3(0, 0, 1), Vector3(1, 0, 0), Vector3(0, 0, -1)]: var t := tank("medium", at); await ticks(3); await shoot(t, way); hp.append(t.data.hp - t.hp); t.remove(); await ticks(3)
 	check(hp[0] > 3 and hp[0] < hp[1] and hp[1] < hp[2], "a hit costs %.0f in front, %.0f at the side, %.0f from behind" % hp)
 	var t := tank("medium", at); await ticks(3); p.gun.heavy = true; await shoot(t, Vector3(1, 0, 0)); p.gun.heavy = false; var hard: float = t.data.hp - t.hp; check(hard > hp[1] * 1.8, "a heavy round costs %.0f" % hard)
@@ -79,13 +83,13 @@ func _fight(limit: float) -> void:
 
 func _win() -> void:
 	Settings.change("battle_level", "easy"); b.start("sweep"); check(b.running and p.gait.pos.distance_to(z.global_position) < 0.1, "mission starts"); var most := 0
-	p.place(z.node_at(Vector2i(2, 1)), 0.0); await ticks(200); most = b.tanks.size(); check(most == 2, "first group: %d tanks" % most)
+	p.place(z.node_at("a1"), 0.0); await ticks(200); most = b.tanks.size(); check(most == 2, "first group: %d tanks" % most)
 	await _fight(420.0); check(not b.running and b.kills == 8, "%d tanks destroyed in %s, armor %.0f" % [b.kills, CourseZone.clock(b.time), b.armor]); check(b.result.size() == 5 and b.tanks.is_empty(), "result: %s" % [b.result])
 	await ticks(120 * 27); check(z.get_children().filter(func(n: Node) -> bool: return n is Tank or n is RigidBody3D and not n is PropBody and not n is Debris).is_empty(), "wrecks are gone after a while")
 
 func _armor() -> void:
 	for l: String in Battle.LEVELS:      # standing still in the open must end badly, sooner on hard
-		Settings.change("battle_level", l); b.start("sweep"); p.place(z.node_at(Vector2i(2, 2)), 0.0); var t := 0.0
+		Settings.change("battle_level", l); b.start("sweep"); p.place(z.node_at("b2"), 0.0); var t := 0.0
 		while b.running and t < 240.0: await ticks(60); t += 0.5
 		print("      %s: standing still ends after %.0f s" % [l, t]); check(not b.running and t > 8.0, "%s: knocked out, but not at once" % l)
 	Settings.change("battle_level", "normal"); b.start("sweep"); b._wait = 999.0; b.safe = 0.0; b.armor = 40.0; p.place(z.to_global(z.pads[0].at), 0.0)
@@ -93,7 +97,7 @@ func _armor() -> void:
 	check(b.armor > 95.0 and z.pads[0].left < 5.0, "a pad repairs %.0f, then it is used up: %.0f" % [b.armor - 40, z.pads[0].left]); b.stop()
 
 func _modes() -> void:
-	b.start("deathmatch"); p.place(z.node_at(Vector2i(2, 2)), 0.0); b.time = Battle.MATCH - 40.0; b.safe = 0.0; await ticks(1000); check(b.tanks.size() >= 2 and b.tanks.size() <= 4, "%d tanks at once" % b.tanks.size())
+	b.start("deathmatch"); p.place(z.node_at("b2"), 0.0); b.time = Battle.MATCH - 40.0; b.safe = 0.0; await ticks(1000); check(b.tanks.size() >= 2 and b.tanks.size() <= 4, "%d tanks at once" % b.tanks.size())
 	b.safe = 0.0; b.armor = 1.0; b.hurt(10.0, Vector3.ZERO); check(b.running and b.lost == 1 and b.armor == 100.0, "knocked out: back at the start with full armor"); 
 	for e: Tank in b.alive(): e.hurt(999)
 	check(b.kills >= 2 and b.points >= 2, "%d points" % b.points)

@@ -59,9 +59,12 @@ func _menu() -> void:
 
 func _styles() -> void:
 	var m := game.menu; await go("Display"); await press(JOY_BUTTON_A); await go("World style: Grey studio")
-	for id: String in ["pencil", "dark", "grey"]:
+	for id: String in ["pencil", "dark", "real", "grey"]:
 		await press(JOY_BUTTON_DPAD_RIGHT); var s: Dictionary = WorldLook.STYLES[id]
 		check(WorldLook.now == id and on() == "World style: " + s.name and game.player.cam.get_child(0).visible == s.outline and SabotHud.PAPER == SabotHud.THEMES[s.hud].paper, "style %s switches live and stays on its row" % s.name)
+		var part: MeshInstance3D = game.player.rig.find_children("*", "MeshInstance3D", true, false)[0]; check((part.material_overlay != null) == (id == "real"), "dust on Sabot only in the realistic style: %s" % s.name)
+	for q: Array in WorldLook.SURFACES.values(): for end: String in ["", "_n"]: if not ResourceLoader.exists("res://textures/%s%s.jpg" % [q[0], end]): check(false, "missing picture " + q[0])
+	check(WorldLook._paints.values().all(func(p: Dictionary) -> bool: return p.floor or WorldLook.SURFACES.has(p.what)), "every surface has a picture for the realistic style")
 	await press(JOY_BUTTON_B)
 	# choices survive a restart (own file, so the real one is left alone)
 	Settings.file = "user://test_settings.json"; Settings.keep = true; Settings.change("style", "dark"); Settings.change("pull", 2); Settings.change("invert", true); Settings.save(); Settings._v = {}
