@@ -8,6 +8,7 @@ var rig: Dictionary
 var body: Node3D          ## move this for body height, twist and lean
 var angles := {}          ## last solved leg angles, for the servo monitor
 var _rest := {}
+var _at := {}             # rest positions
 var _n := {}
 
 func _init() -> void:
@@ -22,6 +23,7 @@ func load_skin(skin: String) -> void:
 	for c: Node in root.find_children("*", "Node3D", true, false):
 		_n[String(c.name)] = c
 		_rest[String(c.name)] = (c as Node3D).basis
+		_at[String(c.name)] = (c as Node3D).position
 
 func node(n: String) -> Node3D: return _n[n]
 
@@ -58,3 +60,20 @@ func set_attachment(arm: bool) -> void:
 	node("cannon").visible = not arm
 	node("hook").visible = not arm
 	node("arm_mount").visible = arm
+
+## Piston, crank and link, 0 = forward, 1 = pulled all the way back. A real slider-crank, measured in the CAD.
+func set_feed(c: float) -> void:
+	const PIN := Vector3(0, 0, -0.0612); const ROD := 0.187
+	var turn := deg_to_rad(rig.feed_crank_deg[0]) * c
+	var pin := Basis(Vector3.UP, turn) * PIN
+	var a := asin(clampf(pin.x / ROD, -1, 1))
+	_turn("crank", Vector3.UP, rad_to_deg(turn))
+	_turn("link", Vector3.UP, rad_to_deg(a))
+	(_n["link"] as Node3D).position = _at["link"] + pin - PIN
+	(_n["piston"] as Node3D).position = _at["piston"] + Vector3(0, 0, (pin.z - ROD * cos(a)) - (PIN.z - ROD))
+
+var _wheel := 0.0
+func spin_wheels(by: float) -> void:
+	if by == 0.0: return
+	_wheel = fposmod(_wheel + by, TAU)
+	_turn("fwL", Vector3.UP, rad_to_deg(_wheel)); _turn("fwR", Vector3.UP, -rad_to_deg(_wheel))

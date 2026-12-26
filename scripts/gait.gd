@@ -27,6 +27,7 @@ const STEP_UP := 0.35         # a foothold further above or below the body's own
 const STEP_DOWN := 0.40
 const BELLY := 0.30           # ground may rise this far above the feet before the body lifts to clear it
 const RAISE := 0.28           # how far he stands up taller to get a foot onto a high edge
+const TWIST := deg_to_rad(27.5)
 const LOOK := [0.15, 0.3, 0.45, 0.6]
 
 var pos := Vector3.ZERO       ## body position on the ground plane
@@ -34,6 +35,8 @@ var yaw := 0.0
 var vel := Vector2.ZERO       ## body frame: x right, y forward
 var spin := 0.0               ## rad/s, + is left
 var phase := 0.0
+var stance := 0.0            ## fire mode: heading the planted feet are set for
+var pitch := 0.0             ## fire mode: body lean in radians, + is nose up
 var feet := {}                ## world positions
 var air := {}                 ## leg -> true while lifted
 var held := 0                 ## ticks where the body waited for a leg to catch up
@@ -57,6 +60,12 @@ var _free := 0.0             # clear distance ahead
 var _side := 1.0             # which way he last glided along an edge
 var _raise_for := 0.0        # seconds left standing taller
 var _boost := 0.0
+var _queue := []             # fire mode: legs still to re-step
+var _queue_total := 0
+var _step := 0.0             # progress of the leg now stepping
+var _stance_from := 0.0
+var _stance_to := 0.0
+var _twist_cache := {}
 static var _search := _ring()   # offsets tried around a bad landing spot: along, sideways
 var _idle := true
 
@@ -68,6 +77,7 @@ func _init(rig: Dictionary) -> void:
 func reset(p: Vector3, y: float) -> void:
 	pos = p; yaw = y; vel = Vector2.ZERO; spin = 0.0; phase = 0.0; _plan = Vector2.ZERO; _plan_spin = 0.0; _idle = true; _lean = Vector3.ZERO
 	_grade = Vector2.ZERO; _y = ground.call(p.x, p.z); _boost = 0.0; _raise_for = 0.0; _probe_in = 0
+	stance = y; pitch = 0.0; _queue = []; _base = {}
 	for i in 4:   # let the tilt and the footholds agree with each other
 		for l: String in LEGS:
 			feet[l] = _home(l, pos, yaw); air[l] = false; _base[l] = feet[l].y
@@ -93,6 +103,7 @@ static func shape(raw: Vector2, dead := 0.12) -> Vector2:
 ## stick: x right, y forward, length 0..1.  turn: -1..1, + is right.
 func update(dt: float, stick: Vector2, turn: float) -> void:
 	stick = stick.limit_length(1.0)
+	stance = yaw
 	var want := stick * top_speed()
 	var want_spin := -clampf(turn, -1, 1) * max_turn
 	var lim := _terrain_limit(want, want_spin)
@@ -125,6 +136,99 @@ func body_transform() -> Transform3D:
 
 func is_walking() -> bool: return not _idle
 
+# ---------------------------------------------------------------- fire mode
+## Hull twists over planted feet. Near the limit the feet re-step underneath, one at a time, while it keeps turning slowly.
+## turn: -1..1, + is right.  lean: wanted body lean in radians.  square: bring the feet back under the hull, before walking off.
+func aim(dt: float, turn: float, lean: float, square := false) -> void:
+	vel = Vector2.ZERO; _plan = Vector2.ZERO; _plan_spin = 0.0
+	var room := minf(twist_room(pitch), twist_room(lean))
+	var twist := wrapf(yaw - stance, -PI, PI)
+	if _queue.is_empty() and (absf(twist) > room * 0.8 or (square and absf(twist) > 0.03)):
+		_queue = ["RL", "FR", "RR", "FL"]; _queue_total = 4; _step = 0.0
+		_stance_from = stance
+		_stance_to = yaw + (0.0 if square else signf(twist) * room * 0.45)
+
+	# how fast the barrel may turn, so it never runs into the limit
+	var want := -clampf(turn, -1, 1) * max_turn
+	var accel := max_turn * 4.0
+	var way := signf(want)
+	if want != 0.0:
+		var cap := max_turn
+		if _queue.is_empty():
+			var ahead := room * 0.8 - (yaw - stance) * way
+			cap = room * 0.2 / (4.0 * _step_time()) + sqrt(2.0 * accel * 0.7 * maxf(ahead, 0.0))
+		else:
+			var left := (_queue.size() - _step) * _step_time() + 0.05
+			var a := _stance_from; var b := _stance_to   # stay in reach of the old footholds, and arrive with room left on the new ones
+			var hi := minf(a + room, b + (room if b < a else room * 0.8)); var lo := maxf(a - room, b - (room if b > a else room * 0.8))
+			if b > a: lo = b - room * 0.75
+			else: hi = b + room * 0.75
+			cap = maxf((hi - yaw) if way > 0 else (yaw - lo), 0.0) / left
+		want = way * minf(absf(want), cap)
+	spin = move_toward(spin, want, accel * dt)
+	if spin != 0.0:
+		if _planted_ok(_pose(pos, yaw + spin * dt)): yaw += spin * dt
+		else: held += 1; spin = 0.0
+
+	var was := pitch
+	var fine := _planted_ok(_pose(pos, yaw))
+	pitch = move_toward(pitch, lean, dt * 0.6)
+	if pitch != was and fine and not _planted_ok(_pose(pos, yaw)): pitch = was
+
+	_follow_ground(dt)
+	if _queue.is_empty(): _sway_to(Vector3.ZERO, dt)
+	_restep(dt)   # last, so the moving foot is placed for the final body pose
+
+func twist_deg() -> float: return rad_to_deg(wrapf(yaw - stance, -PI, PI))
+func is_square() -> bool: return _queue.is_empty() and pitch == 0.0 and spin == 0.0 and absf(wrapf(yaw - stance, -PI, PI)) <= 0.03
+
+## Where the body goes while leaning, so the bent legs keep as much reach as they can. Found by trying every position.
+static func _lean_shift(p: float) -> Vector3:
+	var d := rad_to_deg(p)
+	return Vector3(0, 0.12 * smoothstep(0.0, 14.0, absf(d)), -0.24 * smoothstep(13.0, 19.0, d))
+
+func _step_time() -> float: return (1.0 - DUTY) * cycle
+
+## How far the hull can twist at this lean before a leg runs out of reach. 27.5 degrees when level.
+func twist_room(lean: float) -> float:
+	var key := roundi(rad_to_deg(lean))
+	if _twist_cache.has(key): return _twist_cache[key]
+	var best := deg_to_rad(4.0)
+	for i in range(4, 28):
+		var good := true
+		for s: float in [-1.0, 1.0]:
+			var b := Basis(Vector3.UP, deg_to_rad(i + 0.5) * s)
+			var at := Transform3D(b * Basis(Vector3.RIGHT, deg_to_rad(key)), Vector3(0, height, 0) + b * _lean_shift(deg_to_rad(key))).affine_inverse()
+			for l: String in LEGS:
+				var f: Array = _rig.legs[l].foot_rest
+				if not _ok(l, at * Vector3(f[0], f[1], f[2])): good = false
+		if not good: break
+		best = minf(deg_to_rad(i + 0.5), TWIST)
+	_twist_cache[key] = best
+	return best
+
+func _restep(dt: float) -> void:
+	if _queue.is_empty(): return
+	var l: String = _queue[0]
+	if not air[l]:
+		var t := _spot(l, [pos, _stance_to], [pos, yaw])
+		if t == Vector3.INF: t = feet[l]
+		air[l] = true; _from[l] = feet[l]; _tgt[l] = t
+		_hop[l] = maxf(maxf(lift, 0.15), _clearance(feet[l], t))
+	_step = minf(_step + dt / _step_time(), 1.0)
+	var a: Vector3 = _from[l]; var b: Vector3 = _tgt[l]
+	var p := a.lerp(b, _ease(_step))
+	_base[l] = p.y
+	p.y += float(_hop[l]) * pow(sin(PI * _step), 2)
+	var h: Array = _rig.legs[l].foot_rest
+	_sway_to(-Vector3(h[0], 0, h[2]).normalized() * pow(sin(PI * _step), 2), dt)
+	feet[l] = _within_reach(l, p, body_transform().affine_inverse())
+	var done := _queue_total - _queue.size()
+	if _step >= 1.0:
+		feet[l] = b; _base[l] = b.y; air[l] = false
+		_queue.pop_front(); _step = 0.0; done += 1
+	stance = lerpf(_stance_from, _stance_to, (done + _ease(_step)) / _queue_total)
+
 # ---------------------------------------------------------------- internals
 func _home(l: String, p: Vector3, y: float) -> Vector3:
 	var f: Array = _rig.legs[l].foot_rest
@@ -140,7 +244,9 @@ func _frame(y: float) -> Basis:
 
 ## Body pose if it stood at p with heading y, on the plane it is following now.
 func _pose(p: Vector3, y: float) -> Transform3D:
-	return Transform3D(_frame(y), Vector3(p.x, _plane(p) + height, p.z) + _lean)
+	if pitch == 0.0: return Transform3D(_frame(y), Vector3(p.x, _plane(p) + height, p.z) + _lean)
+	var f := _frame(y)
+	return Transform3D(f * Basis(Vector3.RIGHT, pitch), Vector3(p.x, _plane(p) + height, p.z) + _lean + f * _lean_shift(pitch))
 
 func _plane(p: Vector3) -> float: return _y + _grade.x * (p.x - pos.x) + _grade.y * (p.z - pos.z)
 
@@ -180,6 +286,7 @@ func _planted_ok(at: Transform3D) -> bool:
 	var inv := at.affine_inverse()
 	for l: String in LEGS:
 		if not air[l] and not _ok(l, inv * (feet[l] as Vector3)): return false
+		if air[l] and not _queue.is_empty() and not _ok(l, inv * (_tgt[l] as Vector3)): return false   # nor the spot a re-stepping foot is heading for
 	return true
 
 ## Slows the command for walls, ledges and steps too high to climb, and stops it when there is no way on.
@@ -414,6 +521,9 @@ func _update_lean(dt: float) -> void:
 			var f := fposmod(phase - float(START[l]), 1.0)
 			var h: Array = _rig.legs[l].foot_rest
 			o -= Vector3(h[0], 0, h[2]).normalized() * pow(sin(PI * clampf(f / w, 0, 1)), 2)
+	_sway_to(o, dt)
+
+func _sway_to(o: Vector3, dt: float) -> void:
 	var was := _lean
 	var fine := _planted_ok(_pose(pos, yaw))
 	_lean = _lean.lerp(Basis(Vector3.UP, yaw) * o * sway, 1.0 - exp(-dt * 14.0))

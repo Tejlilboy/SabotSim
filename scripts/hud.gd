@@ -1,0 +1,166 @@
+class_name SabotHud
+extends CanvasLayer
+## The approved layout: mode panel, Sense view, twist or feet dial, compass, landing marker.
+## Each part draws itself inside its own rectangle, so parts can be moved and resized later.
+
+const INK := Color(0.09, 0.10, 0.12)
+const RED := Color(0.72, 0.07, 0.10)
+const AMBER := Color(0.80, 0.42, 0.02)
+const PAPER := Color(0.97, 0.97, 0.96, 0.92)
+const SOFT := Color(0.09, 0.10, 0.12, 0.22)
+var p: SabotPlayer
+var font: Font = load("res://fonts/ChakraPetch.ttf")
+var note := Label.new()
+var _parts := []
+
+class Part extends Control:
+	var hud: SabotHud
+	var paint: Callable
+	func _draw() -> void: paint.call(self)
+
+func setup(player: SabotPlayer) -> void:
+	p = player
+	_part(_marker_main, Control.PRESET_FULL_RECT)
+	_inset = _part(_draw_inset, Control.PRESET_CENTER_BOTTOM)
+	_panel = _part(_draw_mode, Control.PRESET_BOTTOM_LEFT)
+	_dial = _part(_draw_dial, Control.PRESET_BOTTOM_RIGHT)
+	_compass = _part(_draw_compass, Control.PRESET_CENTER_TOP)
+	note.position = Vector2(28, 20)
+	var s := LabelSettings.new(); s.font = font; s.font_size = 18; s.font_color = Color(0.97, 0.97, 0.96); s.outline_size = 5; s.outline_color = Color(0.1, 0.1, 0.12, 0.7); note.label_settings = s
+	add_child(note)
+
+var _inset: Part
+var _panel: Part
+var _dial: Part
+var _compass: Part
+var _inset_w := 0.25
+
+func _part(f: Callable, preset: int) -> Part:
+	var c := Part.new(); c.hud = self; c.paint = f; c.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(c); c.set_anchors_and_offsets_preset(preset); _parts.append(c); return c
+
+func _process(dt: float) -> void:
+	var s := get_viewport().get_visible_rect().size
+	_inset_w = lerpf(_inset_w, 0.30 if p.mode == SabotPlayer.Mode.FIRE else 0.25, 1.0 - exp(-dt * 8.0))
+	var w := s.x * _inset_w; var h := w * 9.0 / 16.0
+	_inset.position = Vector2((s.x - w) / 2, s.y - h - 24); _inset.size = Vector2(w, h)
+	_panel.position = Vector2(28, s.y - 24 - 166); _panel.size = Vector2(292, 166)
+	_dial.position = Vector2(s.x - 28 - 236, s.y - 24 - 222); _dial.size = Vector2(236, 222)
+	_compass.position = Vector2(s.x / 2 - 220, 8); _compass.size = Vector2(440, 44)
+	# render the inset at the size it is really shown, so it stays sharp
+	var real := Vector2i((Vector2(w, h) * get_viewport().get_screen_transform().get_scale()).round())
+	real -= Vector2i(real.x % 8, 0)
+	if (p.inset_view.size - real).length() > 6: p.inset_view.size = real
+	for c: Part in _parts: c.queue_redraw()
+
+func _text(c: Control, at: Vector2, t: String, size: int, color := INK, align := HORIZONTAL_ALIGNMENT_LEFT, width := -1.0) -> void:
+	c.draw_string(font, at, t, align, width, size, color)
+
+func _card(c: Control, line: Color) -> void:
+	c.draw_rect(Rect2(Vector2.ZERO, c.size), PAPER)
+	c.draw_rect(Rect2(0, 0, c.size.x, 3), line)
+
+func _key(c: Control, at: Vector2, t: String, filled: bool) -> float:
+	var w := font.get_string_size(t, HORIZONTAL_ALIGNMENT_LEFT, -1, 18).x + 24.0
+	var b := StyleBoxFlat.new(); b.set_corner_radius_all(7); b.bg_color = RED if filled else Color(1, 1, 1, 0); b.set_border_width_all(0 if filled else 2); b.border_color = INK
+	c.draw_style_box(b, Rect2(at, Vector2(w, 34)))
+	_text(c, at + Vector2(0, 23), t, 18, Color.WHITE if filled else INK, HORIZONTAL_ALIGNMENT_CENTER, w)
+	return at.x + w + 10.0
+
+func _draw_mode(c: Control) -> void:
+	var fire := p.mode == SabotPlayer.Mode.FIRE
+	_card(c, RED if fire else INK)
+	_text(c, Vector2(20, 48), "Fire" if fire else "Walk", 36, RED if fire else INK)
+	_text(c, Vector2(120, 48), ("Heavy  " if p.gun.heavy else "") + ("Reloading" if p.gun.reloading > 0 else "%d shots" % p.gun.shots), 19, INK, HORIZONTAL_ALIGNMENT_RIGHT, c.size.x - 140)
+	var v := p.gun.wheels if fire else p.gait.vel.length() / p.gait.top_speed()
+	_text(c, Vector2(20, 86), "Wheels" if fire else "Speed", 18)
+	var right := "%d%%" % roundi(v * 100)
+	if fire: right = "Ready" if p.gun.ready_to_fire() else ("Spinning" if p.spin else "Off")
+	_text(c, Vector2(200, 86), right, 18, INK, HORIZONTAL_ALIGNMENT_RIGHT, c.size.x - 220)
+	c.draw_rect(Rect2(88, 76, 112, 8), SOFT); c.draw_rect(Rect2(88, 76, 112 * clampf(v, 0, 1), 8), RED if fire else INK)
+	var x := 20.0
+	if fire:
+		x = _key(c, Vector2(x, 110), "RT", true); _text(c, Vector2(x, 133), "Fire", 18); x += 48
+	x = _key(c, Vector2(x, 110), "LB", false); _text(c, Vector2(x, 133), "Walk" if fire else "Fire mode", 18)
+
+func _draw_inset(c: Control) -> void:
+	c.draw_texture_rect(p.inset_view.get_texture(), Rect2(Vector2.ZERO, c.size), false)
+	_marker(c, p.inset_cam, Vector2(p.inset_view.size), 0.7)
+	c.draw_rect(Rect2(Vector2.ZERO, c.size), RED if p.mode == SabotPlayer.Mode.FIRE else INK, false, 3.0)
+	var t := "Chase cam" if p.swapped else "Sense cam"
+	c.draw_rect(Rect2(2, 2, 152, 44), PAPER)
+	c.draw_arc(Vector2(26, 24), 13, 0, TAU, 32, INK, 2.0, true)
+	_text(c, Vector2(13, 30), "Y", 16, INK, HORIZONTAL_ALIGNMENT_CENTER, 26)
+	_text(c, Vector2(48, 30), t, 18)
+
+func _draw_dial(c: Control) -> void:
+	var fire := p.mode == SabotPlayer.Mode.FIRE
+	_card(c, INK)
+	var o := Vector2(c.size.x / 2, 142)
+	var up := 0
+	for l: String in SabotGait.LEGS: if p.gait.air[l]: up += 1
+	var tw := p.gait.twist_deg()
+	_text(c, Vector2(20, 38), "Twist" if fire else "Feet", 19)
+	_text(c, Vector2(100, 38), ("%d° %s" % [roundi(absf(tw)), "left" if tw > 0 else "right"] if roundi(absf(tw)) > 0 else "0°") if fire else "%d down" % (4 - up), 19, INK, HORIZONTAL_ALIGNMENT_RIGHT, c.size.x - 120)
+	# feet where they really are, seen from above. The hull turns over them in fire mode
+	var base := p.gait.stance if fire else p.gait.yaw
+	var hull := deg_to_rad(-tw) if fire else 0.0
+	for l: String in SabotGait.LEGS:
+		var d: Vector3 = Basis(Vector3.UP, -base) * ((p.gait.feet[l] as Vector3) - p.gait.pos)
+		var f := o + Vector2(d.x, d.z).limit_length(2.6) * 29.0
+		var h: Array = p.rig.rig.legs[l].hip
+		c.draw_line(o + (Vector2(h[0], h[2]) * 29.0).rotated(hull), f, Color(0.45, 0.48, 0.52), 5.0, true)
+		if p.gait.air[l]: c.draw_circle(f, 9, PAPER); c.draw_arc(f, 7.5, 0, TAU, 24, RED, 3.0, true)
+		else: c.draw_circle(f, 9, INK, true, -1.0, true)
+	var shape := PackedVector2Array()
+	for q: Vector2 in [Vector2(-10, -27), Vector2(10, -27), Vector2(18, -17), Vector2(18, 17), Vector2(10, 27), Vector2(-10, 27), Vector2(-18, 17), Vector2(-18, -17), Vector2(-10, -27)]: shape.append(o + q.rotated(hull))
+	c.draw_colored_polygon(shape.slice(0, 8), Color(0.97, 0.97, 0.96)); c.draw_polyline(shape, INK, 2.5, true)
+	c.draw_line(o + Vector2(0, 4).rotated(hull), o + Vector2(0, -66 if fire else -44).rotated(hull), RED if fire else INK, 7.0, true)
+	if fire:
+		var room := p.gait.twist_room(p.gait.pitch)
+		c.draw_arc(o, 78, -PI / 2 - room, -PI / 2 + room, 32, INK, 4.0, true)
+		for s: float in [-1.0, 1.0]: c.draw_arc(o, 78, -PI / 2 + s * room * 0.8, -PI / 2 + s * room, 8, AMBER, 7.0, true)
+
+func _draw_compass(c: Control) -> void:
+	c.draw_rect(Rect2(Vector2.ZERO, c.size), PAPER)
+	var deg := fposmod(-rad_to_deg(p.gait.yaw), 360.0)
+	var first := ceili((deg - 32) / 5.0) * 5
+	for a in range(first, int(deg + 33), 5):
+		var x := c.size.x / 2 + (a - deg) * 6.0
+		if x < 6 or x > c.size.x - 6: continue
+		var big := posmod(a, 15) == 0
+		c.draw_line(Vector2(x, c.size.y), Vector2(x, c.size.y - (13 if big else 8)), INK, 2.0)
+		if big and absf(x - c.size.x / 2) > 52: _text(c, Vector2(x - 25, 23), str(posmod(a, 360)), 16, INK, HORIZONTAL_ALIGNMENT_CENTER, 50)
+	_text(c, Vector2(c.size.x / 2 - 50, 25), "%d°" % (roundi(deg) % 360), 23, INK, HORIZONTAL_ALIGNMENT_CENTER, 100)
+	c.draw_colored_polygon(PackedVector2Array([Vector2(c.size.x / 2 - 7, 43), Vector2(c.size.x / 2 + 7, 43), Vector2(c.size.x / 2, 32)]), RED)
+
+func _marker_main(c: Control) -> void: _marker(c, p.cam, get_viewport().get_visible_rect().size, 1.0)
+
+## Landing marker: hollow while the wheels are not ready, solid when a shot would leave.
+func _marker(c: Control, cam: Camera3D, view: Vector2, size: float) -> void:
+	if p.prediction.is_empty(): return
+	var k := c.size / view
+	if p.show_arc:
+		var pts: Array = p.prediction.points
+		var last := Vector2.INF; var n := 0
+		for q: Vector3 in pts:
+			n += 1
+			if n < 2 or cam.is_position_behind(q): last = Vector2.INF; continue
+			var s := cam.unproject_position(q) * k
+			if last != Vector2.INF and n % 2 == 0: c.draw_line(last, s, Color(0.05, 0.45, 0.68, 0.55), 3.0 * size, true)
+			last = s
+	if not p.prediction.hit or cam.is_position_behind(p.prediction.pos): return
+	var at := cam.unproject_position(p.prediction.pos) * k
+	if not Rect2(Vector2.ZERO, c.size).has_point(at): return
+	var ok := p.gun.ready_to_fire()
+	var r := 17.0 * size
+	c.draw_arc(at, r, 0, TAU, 40, Color(1, 1, 1, 0.75), 6.0 * size, true)
+	c.draw_arc(at, r, 0, TAU, 40, RED if ok else INK, 3.0 * size, true)
+	for a in 4:
+		var d := Vector2.from_angle(a * PI / 2)
+		c.draw_line(at + d * r * 0.75, at + d * r * 1.5, INK, 2.5 * size, true)
+	if ok: c.draw_circle(at, 7.0 * size, RED, true, -1.0, true)
+	else: c.draw_arc(at, 5.0 * size, 0, TAU, 20, INK, 2.0 * size, true)
+	if size == 1.0:
+		c.draw_rect(Rect2(at + Vector2(32, -17), Vector2(74, 34)), INK)
+		_text(c, at + Vector2(32, 7), "%.1f m" % p.prediction.metres, 18, Color.WHITE, HORIZONTAL_ALIGNMENT_CENTER, 74)

@@ -20,7 +20,7 @@ func _go() -> void:
 	for i in RUNS.size() + 4:
 		if only and int(only[0]) != i: continue
 		yard = load("res://scenes/yard_test.tscn").instantiate(); root.add_child(yard)
-		yard.set_process(false); yard.set_process_unhandled_input(false)
+		yard.hands_off(); yard.set_pull(1)
 		if i < RUNS.size(): await _drive(RUNS[i])
 		elif i < RUNS.size() + 2: await _edges(["real", "arcade"][i - RUNS.size()])
 		else: await _wander(["real", "arcade"][i - RUNS.size() - 2])

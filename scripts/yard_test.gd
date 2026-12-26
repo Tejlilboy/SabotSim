@@ -1,63 +1,84 @@
-extends "res://scripts/walk_test.gd"
-## Uneven ground and loose objects to push. The first piece of the sandbox.
+extends Node3D
+## The test yard: uneven ground, loose objects and a small range. The first piece of the sandbox.
 
 const STONE := Color(0.42, 0.43, 0.45)
-const PLACES := [["Start", Vector3(0, 0, 0), 0.0], ["Ramp", Vector3(-9, 0, -2), 0.0], ["Stairs", Vector3(9, 0, -2), 0.0],
+const PLACES := [["Range", Vector3(38, 0, 0), 0.0], ["Loose objects", Vector3(0, 0, 0), 0.0], ["Ramp", Vector3(-9, 0, -2), 0.0], ["Stairs", Vector3(9, 0, -2), 0.0],
 	["Rubble", Vector3(-20, 0, -2), 0.0], ["Hills", Vector3(20, 0, 0), 0.0], ["Stepping stones", Vector3(0, 0, 9), PI], ["Tunnel", Vector3(-11, 0, 9), PI]]
-var body := SabotBody.new()
+## True small-scale gravity looks sped up on a robot this big on screen. Tejwant picked Floaty. Falls take 1/sqrt(share) as long.
+const GRAVITY := [["Floaty", 0.2], ["Soft", 0.4], ["True scale", 1.0]]
+const HELP := "Left stick / WASD: walk     Right stick / arrows / mouse: turn or aim     LB / Space: fire mode     RT / left click: fire (half pull or right click: spin wheels)
+Y / Q: swap views     Click right stick / V: free cam     D-pad up, down / R, E: zoom     B / T: reload     Click left stick / H: heavy round
+RB / Tab: next area     D-pad left / Backspace: put everything back     D-pad right / G: gravity     X / F: real or arcade     C: skin     L: aim arc     View / F1: hide this"
+var player := SabotPlayer.new()
+var hud := SabotHud.new()
 var place := 0
-## True small-scale gravity looks sped up on a robot this big on screen, so the default is softer. Falls take 1/sqrt(share) as long.
-const GRAVITY := [["Soft", 0.4], ["True scale", 1.0], ["Floaty", 0.2]]
 var pull := 0
+var help_on := true
 var _loose := []         # [body, where it started]
+# shortcuts for the tests
+var gait: SabotGait:
+	get: return player.gait
+var rig: SabotRig:
+	get: return player.rig
+var stick: Vector2:
+	set(v): player.stick = v
+	get: return player.stick
+var turn: float:
+	set(v): player.turn = v
+	get: return player.turn
 
 func _ready() -> void:
-	super()
-	set_pull(0)
-	_box(Vector3(400, 2, 400), Vector3(0, -1, 0), Color.WHITE, false)
+	WorldLook.add_to(self)
+	_box(Vector3(3000, 2, 3000), Vector3(0, -1, 0), Color.WHITE, false)
 	_build_world()
+	_build_range()
 	_build_loose()
-	add_child(body); body.setup(rig, gait)
-	help.text = "Left stick / WASD: walk     Right stick / arrows: turn, tilt camera     Click right stick or V: free cam     D-pad up/down or E/Q: zoom\nRB or Tab: next area     Menu or R: put everything back     D-pad right or G: gravity     X or F: real / arcade     Y or C: camo / red-white     Esc: quit"
+	add_child(player)
+	add_child(hud); hud.setup(player)
+	set_pull(0)
+	go_to(PLACES[0][1], PLACES[0][2])
+	if DisplayServer.get_name() != "headless": Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+
+## Lets a test drive instead of the controller.
+func hands_off() -> void:
+	player.set_process(false); player.set_process_unhandled_input(false); hud.set_process(false); set_process_unhandled_input(false)
 
 func _unhandled_input(e: InputEvent) -> void:
-	super(e)
 	if e.is_echo() or not e.is_pressed(): return
-	if (e is InputEventJoypadButton and e.button_index == JOY_BUTTON_DPAD_RIGHT) or (e is InputEventKey and e.physical_keycode == KEY_G): set_pull((pull + 1) % GRAVITY.size())
-	if (e is InputEventJoypadButton and e.button_index == JOY_BUTTON_RIGHT_SHOULDER) or (e is InputEventKey and e.physical_keycode == KEY_TAB):
+	var b: int = e.button_index if e is InputEventJoypadButton else -1
+	var k: int = e.physical_keycode if e is InputEventKey else 0
+	if b == JOY_BUTTON_RIGHT_SHOULDER or k == KEY_TAB:
 		place = (place + 1) % PLACES.size(); go_to(PLACES[place][1], PLACES[place][2])
+	elif b == JOY_BUTTON_DPAD_LEFT or b == JOY_BUTTON_START or k == KEY_BACKSPACE: restart()
+	elif b == JOY_BUTTON_DPAD_RIGHT or k == KEY_G: set_pull((pull + 1) % GRAVITY.size())
+	elif b == JOY_BUTTON_BACK or k == KEY_F1: help_on = not help_on
+	elif k == KEY_ESCAPE:
+		if Input.mouse_mode == Input.MOUSE_MODE_CAPTURED: Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+		else: get_tree().quit()
+	elif e is InputEventMouseButton: Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+
+func _process(_dt: float) -> void:
+	hud.note.text = "%s     %s     Gravity: %s" % [PLACES[place][0], player.feel.capitalize(), GRAVITY[pull][0]]
+	hud.note.text += ("     FREE CAM" if player.free_cam else "") + ("\n" + HELP if help_on else "")
+	hud.note.label_settings.font_size = 15
+	hud.note.position = Vector2(28, 60)
 
 func set_pull(i: int) -> void:
 	pull = i
-	PhysicsServer3D.area_set_param(get_world_3d().space, PhysicsServer3D.AREA_PARAM_GRAVITY, 98.1 * GRAVITY[i][1])
+	player.gun.gravity = 98.1 * GRAVITY[i][1]
+	PhysicsServer3D.area_set_param(get_world_3d().space, PhysicsServer3D.AREA_PARAM_GRAVITY, player.gun.gravity)
 	for o: Array in _loose: o[0].sleeping = false
 
+## Puts every object back and stands Sabot at the start of the area he is in.
 func restart() -> void:
-	place = 0
-	go_to(Vector3.ZERO, 0.0)
+	player.gun.clear()
+	go_to(PLACES[place][1], PLACES[place][2])
 	for o: Array in _loose:
 		var b: RigidBody3D = o[0]
-		b.global_transform = o[1]; b.linear_velocity = Vector3.ZERO; b.angular_velocity = Vector3.ZERO
+		b.linear_velocity = Vector3.ZERO; b.angular_velocity = Vector3.ZERO; b.global_transform = o[1]
 		b.reset_physics_interpolation()
 
-func go_to(p: Vector3, heading: float) -> void:
-	gait._y = p.y
-	gait.reset(p, heading); cam_yaw = heading
-	draw_robot(); body.follow()
-	rig.reset_physics_interpolation()
-
-func _physics_process(dt: float) -> void:
-	super(dt)
-	body.follow()
-
-func show_info() -> void:
-	super()
-	info.text = PLACES[place][0] + "\n" + info.text + "\nBody tilt %d°, height %.1f cm\nGravity: %s" % [roundi(rad_to_deg(gait.body_transform().basis.y.angle_to(Vector3.UP))), gait._y * 10, GRAVITY[pull][0]]
-
-func camera_room(from: Vector3, back: Vector3) -> float:
-	var q := PhysicsRayQueryParameters3D.create(from, from + back * (dist + 0.4), Props.WORLD)
-	var hit := get_world_3d().direct_space_state.intersect_ray(q)
-	return maxf(from.distance_to(hit.position) - 0.4, 0.5) if hit else dist
+func go_to(p: Vector3, heading: float) -> void: player.place(p, heading)
 
 # ---------------------------------------------------------------- building
 func _solid(mesh: Mesh, shape: Shape3D, at: Transform3D, color: Color, seen := true) -> void:
@@ -119,7 +140,26 @@ static func _hill(x: float, z: float) -> float:
 	var edge := smoothstep(0.0, 3.0, minf(8.0 - absf(x), 10.0 - absf(z)))
 	return edge * (0.55 + 0.45 * sin(x * 0.75) * cos(z * 0.6) + 0.18 * sin(x * 1.9 + z * 1.3))
 
+func _build_range() -> void:
+	# bullseye board, 2 m out
+	_box(Vector3(5, 5, 0.3), Vector3(38, 4.0, -20), Color(0.86, 0.86, 0.84))
+	for x: float in [36.4, 39.6]: _box(Vector3(0.2, 1.5, 0.2), Vector3(x, 0.75, -20))
+	var rings := [[2.3, Color(0.35, 0.36, 0.38)], [1.8, Color(0.86, 0.86, 0.84)], [1.35, Color(0.70, 0.20, 0.18)], [0.9, Color(0.86, 0.86, 0.84)], [0.45, Color(0.70, 0.20, 0.18)]]
+	for i in rings.size():
+		var m := MeshInstance3D.new(); var d := CylinderMesh.new(); d.top_radius = rings[i][0]; d.bottom_radius = d.top_radius; d.height = 0.004; d.radial_segments = 64; m.mesh = d
+		var mat := StandardMaterial3D.new(); mat.albedo_color = rings[i][1]; mat.roughness = 0.95; m.material_override = mat
+		m.position = Vector3(38, 4.0, -19.848 + i * 0.001); m.rotation.x = PI / 2; add_child(m)
+	# far wall to catch long shots
+	_box(Vector3(26, 7, 0.5), Vector3(38, 3.5, -45), STONE.darkened(0.1))
+	# tables
+	_box(Vector3(5, 1.2, 1.6), Vector3(31, 0.6, -13)); _box(Vector3(3, 1.2, 1.6), Vector3(45, 0.6, -13)); _box(Vector3(5, 0.8, 1.6), Vector3(38, 0.4, -10))
+
 func _build_loose() -> void:
+	for row in 4:   # on the range tables
+		for i in 4 - row: _drop("paper_cup", Vector3(31 + (i - (3 - row) * 0.5) * 0.82, 1.2 + row * 0.95, -13))
+	for row in 6:
+		for i in 2: _drop("foam_block", Vector3(44.7 + i * 0.56, 1.2 + row * 0.5, -13))
+	for i in 4: _drop("empty_can", Vector3(36.4 + i * 1.05, 0.8, -10))
 	for row in 4:   # cup pyramid straight ahead
 		for i in 4 - row: _drop("paper_cup", Vector3((i - (3 - row) * 0.5) * 0.82, row * 0.95, -7))
 	for i in 5: _drop("foam_block", Vector3(3.2, i * 0.5, -5))

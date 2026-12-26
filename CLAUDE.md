@@ -26,8 +26,13 @@ Tejwant does the hardware and the direction. You write the code. Explain what ch
 | `tests/test_gait.gd` | Checks the walking rules in 24 directions plus random reversals. Run after touching the gait |
 | `scenes/yard_test.tscn` | Uneven ground and loose objects to push. The main scene for now |
 | `scripts/sabot_body.gd` | His colliders, plus ground heights and wall distances for the gait |
+| `scripts/sabot_player.gd` | Driver input, walk and fire modes, chase and Sense cameras |
+| `scripts/sabot_gun.gd`, `ballistics.gd`, `data/tuning.json` | Wheels, gels, marks, landing prediction, and all their numbers |
+| `scripts/hud.gd` | The approved HUD, each part drawn in its own rectangle |
+| `scripts/world_look.gd` | Light, fog and floor until the world styles exist |
 | `scripts/props.gd` | The table of loose objects |
-| `tests/run_all.sh` | Runs every test side by side, about half a minute. Run after any change |
+| `tests/run_all.sh` | Runs every test side by side, under a minute. Run after any change |
+| `tests/test_aim.gd`, `test_gun.gd` | Fire stance rules; gels, marker accuracy and firing rules |
 | `tests/test_terrain.gd`, `test_yard.gd` | Walking rules on ramps, stairs, rubble, gaps, walls and ledges; the real yard with physics |
 | `tests/test_rig.gd` | Run after touching the rig: `godot --headless --path . -s tests/test_rig.gd` |
 | `sounds/` | Cannon (5 variations), flywheel loop, steps, splats, hits |
@@ -53,7 +58,7 @@ He will want new skins, objects, zones and CAD updates. Build for that:
 
 ## Scale and axes
 
-- **1 unit = 10 cm.** Gravity is therefore 98.1. Small-object physics is unreliable at true scale, so keep this. Show real units (m, m/s) in the UI. True gravity looked sped up to Tejwant, so loose objects default to a softer setting (`GRAVITY` in `yard_test.gd`, 40 percent) until he picks one.
+- **1 unit = 10 cm.** Gravity is therefore 98.1. Small-object physics is unreliable at true scale, so keep this. Show real units (m, m/s) in the UI. True gravity looked sped up to Tejwant, so he picked **Floaty**, 20 percent of true gravity, as the default (`GRAVITY` in `yard_test.gd`). Shots use the same gravity, so the marker and the world agree.
 - Forward is -Z, up is +Y. Feet rest at y = -0.017 in the CAD pose, so lift the robot by 0.017.
 - Leg names come from the CAD, viewed from the front: **"FL" is on Sabot's own RIGHT**. Use `robot_side` in `rig.json` for left/right logic and UI labels.
 
@@ -101,6 +106,7 @@ Provide a sandbox reset in the pause menu and on D-pad left.
 - Sabot plants, and the camera glides in behind and slightly above the gun.
 - Right stick X twists the hull over planted feet. The joint limits allow **27.5 degrees** either way in the CAD stance.
 - From about 80 percent of that, the feet re-step one at a time underneath while the barrel keeps turning slowly, then the twist re-centers. The crosshair must never stop dead or jerk.
+- `SabotGait.aim()` does the stance. While leaning, the body also shifts forward so the legs keep reach; at full lean the twist limit is about 19 degrees.
 - Gun elevation is 0 to 25 degrees. Beyond that, lean the body (up to about 19 degrees in the CAD stance).
 - Use the same ballistics function for the shot and the predicted landing marker. Show the marker in both views, plus a faint arc that can be turned off.
 - Marker is hollow while the wheels spin up, solid when ready. Fire is blocked until then.

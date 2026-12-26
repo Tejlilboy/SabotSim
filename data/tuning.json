@@ -1,0 +1,9 @@
+{
+ "gel": {
+  "diameter_mm": 7.5, "mass_g": 0.22, "muzzle_speed_m_s": 45, "drag_cd": 0.47,
+  "spread_deg": 0.35, "speed_variation": 0.02,
+  "burst_speed_m_s": 12, "bounce": 0.35, "heavy_factor": 20,
+  "magazine": 40, "max_gels": 40, "max_marks": 120, "life_s": 12
+ },
+ "gun": {"spin_up_s": 0.6, "spin_down_s": 1.6, "shots_per_s": 3, "reload_s": 1.5, "kick_units": 0.07}
+}
