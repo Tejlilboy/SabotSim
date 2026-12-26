@@ -36,7 +36,7 @@ func _build() -> void:
 	for k: String in _pages: _pages[k].box.queue_free()
 	_pages = {}
 	_box.bg_color = Color(SabotHud.PAPER, 0.94); _box.shadow_color = Color(0, 0, 0, 0.35); _box.shadow_size = 24; _box.border_color = SabotHud.RED
-	_main_page(); _settings_page(); _display_page(); _sound_page(); _play_page(); _help_page(); _build_page(); _physics_page(); _hud_page()
+	_main_page(); _settings_page(); _display_page(); _sound_page(); _play_page(); _help_page(); _build_page(); _physics_page(); _hud_page(); _battle_page()
 
 func _main_page() -> void:
 	_page("main", "Sabot Simulator")
@@ -47,8 +47,16 @@ func _main_page() -> void:
 	_button("This zone", func() -> void: game.reset_zone(); close())
 	_button("Everything", func() -> void: game.reset_all(); close())
 	_title("Sandbox", 18)
-	_link("Build", "build"); _link("Physics", "physics"); _link("Settings", "settings")
+	_link("Battle", "battle"); _link("Build", "build"); _link("Physics", "physics"); _link("Settings", "settings")
 	_button("Quit", func() -> void: game.remember(); game.get_tree().quit())
+
+func _battle_page() -> void:
+	_page("battle", "Battle", "main"); var b := game.battle
+	_option(func() -> String: return "Mission: " + Battle.MISSIONS[b.mission].name, func(d: int) -> void: if not b.running: b.mission = _next(Battle.MISSIONS.keys(), b.mission, d))
+	_option(func() -> String: return "Difficulty: " + Battle.level().name, func(d: int) -> void: Settings.change("battle_level", _next(Battle.LEVELS.keys(), Settings.value("battle_level"), d)))
+	_button("Start the mission", func() -> void: game.travel(game.zones.find(b.zone)); close(); b.start())
+	_act(func() -> String: return "Stop the mission" if b.running else "No mission running", b.stop)
+	var l := _label("", 17, Color(SabotHud.INK, 0.8)); l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART; l.custom_minimum_size = Vector2(WIDE - 52, 200); _pages["battle"].box.add_child(l); _pages["battle"].brief = l
 
 func _build_page() -> void:
 	_page("build", "Build", "main"); var b := game.builder
@@ -209,6 +217,9 @@ func _slider(text: String, read: Callable, write: Callable) -> void:
 func refresh() -> void:
 	if _pages.has(page):
 		for r: Dictionary in _pages[page].rows: r.node.text = r.text.call(); r.node.queue_redraw()
+		if page == "battle":
+			var best := {"sweep": "district", "deathmatch": "deathmatch", "stand": "stand"}[game.battle.mission] as String; var v := Scores.best(best)
+			_pages.battle.brief.text = "%s%s\n\nHit tanks from the side or from behind: the front is thick. Red barrels hurt them too. Alleys are too narrow for a tank, and green pads repair your armor." % [Battle.MISSIONS[game.battle.mission].brief, "\nBest: " + (CourseZone.clock(v) if best == "district" else ("wave %d" % int(v) if best == "stand" else "%d points" % int(v))) if v > 0 else ""]
 		if _pages[page].has("note"): _pages[page].note.text = _said
 
 func show_page(id: String) -> void:

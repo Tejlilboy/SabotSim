@@ -4,7 +4,7 @@ extends RefCounted
 
 const GROUPS := {
 	"Stacks": [["cup_pyramid", "Cup pyramid"], ["can_pyramid", "Can pyramid"], ["block_tower", "Block tower"], ["brick_wall", "Brick wall"], ["tile_wall", "Tile wall"], ["crate_stack", "Crates"], ["domino_row", "Dominoes"]],
-	"Targets": [["plate", "Steel plate"], ["switch", "Red plate"], ["button", "Floor button"], ["swinging", "Swinging target"], ["moving", "Moving target"], ["board", "Bullseye"]],
+	"Targets": [["plate", "Steel plate"], ["switch", "Red plate"], ["button", "Floor button"], ["swinging", "Swinging target"], ["moving", "Moving target"], ["board", "Bullseye"], ["tank_light", "Light tank"], ["tank_medium", "Battle tank"], ["tank_heavy", "Heavy tank"]],
 	"Building": [["ramp", "Ramp"], ["big_ramp", "Big ramp"], ["stairs", "Stairs"], ["platform", "Platform"], ["block", "Block"], ["wall", "Wall"], ["table", "Table"], ["beam", "Beam"], ["arch", "Archway"], ["ice", "Ice"], ["bouncer", "Bounce pad"]],
 	"Machines": [["fan", "Fan"], ["blower", "Floating ball"], ["door", "Door"], ["bridge", "Drawbridge"], ["trapdoor", "Trapdoor"], ["wrecker", "Wrecking ball"], ["seesaw", "Seesaw"]],
 }
@@ -43,6 +43,7 @@ static func make(id: String, b: Built) -> void:
 		"moving": _plate(b, Machines.rail_target(b, Vector3.ZERO, 3.0, 2.2))
 		"swinging": var m := Machines.swinging_target(b, Vector3.ZERO); b._machines.append(m); m.parts[0][0].struck.connect(b.struck)
 		"button": var k := PushButton.new(); b.add_child(k); k.pressed.connect(b.struck); k.scale = Vector3(2, 1.4, 2)
+		"tank_light", "tank_medium", "tank_heavy": var t := Tank.new(id.trim_prefix("tank_")); t.player = b.player; b.add_child(t); t.died.connect(func(_t: Tank) -> void: b.struck()); b.back = t.revive
 		"board":
 			var s := ScoreBoard.new(1.5); s.position = Vector3(0, 2.6, 0); b.add_child(s)
 			for x: float in [-1.0, 1.0]: b._box(Vector3(0.18, 1.2, 0.18), Vector3(x, 0.6, -0.05), Zone.DARK)

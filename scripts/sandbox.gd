@@ -11,6 +11,7 @@ const ZONES := [
 	{"title": "Terrain field", "about": "Hills, craters, mud and gravel, a flag run and curling on ice.", "short": "Terrain", "script": preload("res://scripts/zones/terrain_zone.gd"), "at": Vector3(-50, 0, 72), "area": Rect2(-27, -53, 54, 62)},
 	{"title": "Mini city", "about": "Ruined streets, cars, red barrels, and 11 hidden targets.", "short": "City", "script": preload("res://scripts/zones/city_zone.gd"), "at": Vector3(50, 0, 72), "area": Rect2(-25, -48, 50, 57)},
 	{"title": "Machine park", "about": "Hit a red plate and something happens.", "short": "Machines", "script": preload("res://scripts/zones/park_zone.gd"), "at": Vector3(0, 0, 88), "area": Rect2(-22, -40, 44, 49)},
+	{"title": "Battle district", "about": "Eight times the mini city. Missions against tanks that hunt you.", "short": "Battle", "script": preload("res://scripts/zones/district_zone.gd"), "at": Vector3(164, 0, 92), "area": Rect2(-80, -152, 160, 158)},
 ]
 ## True small-scale gravity looks sped up on a robot this big on screen. Tejwant picked Floaty. Falls take 1/sqrt(share) as long.
 ## The first three are on the D-pad, the rest in the physics panel. The last one is his own, set with a slider.
@@ -32,6 +33,8 @@ var menu := GameMenu.new()
 var hud_editor := HudEditor.new()
 var zones := []
 var zone: Zone
+var battle: Battle
+var _away := {}           # zone -> seconds since he was last in it
 var pull := 0
 var builder := Builder.new()
 var wind := 0.0           ## real m/s
@@ -47,16 +50,25 @@ func _ready() -> void:
 	var base := Zone.new(); add_child(base); base._box(Vector3(3000, 2, 3000), Vector3(0, -1, 0), Color.WHITE, false)
 	for z: Dictionary in ZONES:
 		var n: Zone = z.script.new(); n.name = z.title.replace(" ", ""); n.player = player; n.position = z.at
-		add_child(n); n.build(); zones.append(n)
+		add_child(n); n.build(); n.merge_still(); zones.append(n)
+		if n is DistrictZone: battle = n.battle
 		n._sign(z.title, Vector3(0, 0.03, 6.5), 1.6).rotation = Vector3(-PI / 2, 0, 0)
 		for lamp: Vector3 in [Vector3(-10, 13, -8), Vector3(10, 13, -24)]: WorldLook.add_lamp(self, z.at + lamp)
 		hud.places.append({"name": z.short, "at": z.at + Vector3(z.get("mark", 0.0), 0, 0)})
 	zone = zones[0]
-	add_child(player); add_child(hud); hud.setup(player)
+	add_child(player); add_child(hud); hud.setup(player); hud.battle = battle
 	add_child(menu); menu.setup(self); add_child(hud_editor); hud_editor.setup(hud, menu)
 	_gel_normal = player.gun.t.gel.duplicate(); apply_settings(); travel(0)
 	add_child(builder); builder.setup(self)
 	if DisplayServer.get_name() != "headless": Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+	_warm_up.call_deferred()      # the tree is still being set up here
+
+## Shows every kind of effect once, too small to see, so the first explosion does not have to prepare them.
+func _warm_up() -> void:
+	var at := player.gait.pos + Vector3(0, 3, -12); Blast.flash(self, at, 98.1, 0.004); var m := MeshInstance3D.new(); m.mesh = SphereMesh.new(); m.material_override = Tank._smoke_look(); m.scale = Vector3.ONE * 0.004; add_child(m); m.global_position = at
+	for s: String in ["shot_tank_boom_1", "shot_tank_boom_2", "shot_tank_boom_3", "shot_tank_boom_4", "tank_blast_1", "tank_blast_2", "tank_blast_3", "plaster_break_1", "plaster_break_2", "wood_hit_1", "wood_hit_2", "plate_ding_1", "plate_ding_2"]: HitSounds.stream(s)
+	for kind: String in Props.TABLE: Props.parts(kind)
+	get_tree().create_timer(1.0).timeout.connect(m.queue_free)
 
 func apply_settings() -> void:
 	set_pull(clampi(Settings.value("pull"), 0, GRAVITY.size() - 1)); player.show_arc = Settings.on("arc")
@@ -94,7 +106,17 @@ func hands_off() -> void:
 	player.set_process(false); player.set_process_unhandled_input(false); hud.set_process(false); set_process_unhandled_input(false)
 
 func travel(i: int) -> void:
-	zone = zones[i]; player.place(zone.global_position, 0.0)
+	zone = zones[i]; player.place(_free_spot(zone.global_position), 0.0)
+	for z: Zone in zones: if z != zone: z.left()
+
+## The place itself, or the nearest one that is not inside something he built there.
+func _free_spot(at: Vector3) -> Vector3:
+	var q := PhysicsShapeQueryParameters3D.new(); var s := BoxShape3D.new(); s.size = Vector3(3.2, 1.8, 3.2); q.shape = s; q.collision_mask = Props.WORLD
+	if not builder.things: return at
+	for r in 6: for k in (8 if r else 1):
+		var p := at + Vector3(0, 0, r * 3.0).rotated(Vector3.UP, k * PI / 4); q.transform = Transform3D(Basis.IDENTITY, p + Vector3(0, 1.3, 0))
+		if get_world_3d().direct_space_state.intersect_shape(q, 1).is_empty(): return p
+	return at
 
 func reset_zone(z: Zone = zone) -> void:
 	player.gun.clear(); player.place(z.global_position, 0.0); z.reset_zone(); builder.reset(z)
@@ -133,7 +155,10 @@ func _physics_process(dt: float) -> void:
 	_wind_wait += 1
 	if wind > 0.0 and _wind_wait % 30 == 0:
 		for z: Zone in zones + builder.things: for o: Array in z._loose: if o[0].feels_wind(player.gun.gravity): o[0].sleeping = false
-	for z: Zone in zones: z.zone_tick(dt)
+	for z: Zone in zones:
+		z.zone_tick(dt)
+		_away[z] = 0.0 if z == zone else _away.get(z, 0.0) + dt
+		if _away[z] > 4.0 and _away[z] - dt <= 4.0: z.left()
 
 ## The zone a place belongs to: the nearest area. The one he is in wins at the edge.
 func zone_at(at: Vector3) -> Zone:
@@ -156,6 +181,7 @@ func _unhandled_input(e: InputEvent) -> void:
 	elif b == JOY_BUTTON_A or k == KEY_X:
 		var a := zone.action()
 		if a: a.call.call()
+	elif battle.running and (b in [JOY_BUTTON_RIGHT_SHOULDER, JOY_BUTTON_DPAD_LEFT] or k in [KEY_TAB, KEY_BACKSPACE]): battle.say("Stop the mission in the menu first", 2.0)      # one wrong button must not end it
 	elif b == JOY_BUTTON_RIGHT_SHOULDER or k == KEY_TAB: travel((zones.find(zone) + 1) % zones.size())
 	elif b == JOY_BUTTON_DPAD_LEFT or k == KEY_BACKSPACE: reset_zone()
 	elif b == JOY_BUTTON_DPAD_RIGHT or k == KEY_G: set_pull((pull + 1) % 3 if pull < 3 else 0)

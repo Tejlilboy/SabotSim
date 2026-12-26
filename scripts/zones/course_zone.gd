@@ -85,6 +85,7 @@ func status() -> String:
 	if last > 0: return "Finished in %s%s%s" % [clock(last), ", new best!" if better else "", tail]
 	return "Walk through START to begin" + tail
 
+func left() -> void: if running: running = false; next = 0
 func reset_zone() -> void: reset_objects(); running = false; next = 0; time = 0.0; last = -1.0; _reset_seesaw()
 
 func action() -> Dictionary:

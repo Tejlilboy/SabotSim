@@ -45,7 +45,7 @@ func build() -> void:
 	_box(Vector3(50, 5, 0.6), Vector3(0, 2.5, -47), DARK)
 
 func _flat(size: Vector2, at: Vector3, color: Color) -> void:
-	var m := MeshInstance3D.new(); var b := BoxMesh.new(); b.size = Vector3(size.x, 0.02, size.y); m.mesh = b; m.position = at + Vector3(0, 0.002 if size.x < size.y else 0.004, 0); m.material_override = WorldLook.paint(color); add_child(m)
+	var m := MeshInstance3D.new(); var b := BoxMesh.new(); b.size = Vector3(size.x, 0.02, size.y); m.mesh = b; m.position = at + Vector3(0, 0.002 if size.x < size.y else 0.004, 0); m.material_override = WorldLook.paint(color); add_child(m); m.set_meta("still", true)
 
 func _facing(kind: String, at: Vector3, deg: float) -> void:
 	var b := _drop(kind, at); b.rotation.y = deg_to_rad(deg); b.home = b.global_transform; _loose[-1][1] = b.transform
@@ -127,4 +127,5 @@ func _raise() -> void:
 ## The city is put back first, so every sweep starts the same.
 func start_run() -> void: player.place(global_position, global_rotation.y); reset_zone(); time = 0.0; running = true
 
+func left() -> void: if running: running = false; _raise()
 func reset_zone() -> void: reset_objects(); running = false; last = -1.0; hits = 0; _raise()

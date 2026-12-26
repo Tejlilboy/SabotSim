@@ -20,6 +20,40 @@ func status() -> String: return ""
 func action() -> Dictionary: return {}
 func zone_tick(_dt: float) -> void: pass
 func reset_zone() -> void: reset_objects()
+## He went somewhere else: runs with a clock stop here.
+func left() -> void: pass
+
+const CHUNK := 36.0
+var _piles := {}          # material -> {chunk -> [points, normals, numbers]}
+static var _cube := []
+
+## A box that is only there to look at. It goes straight into the big meshes, so call it only while building.
+func _deco(size: Vector3, at: Vector3, color: Color, turned := 0.0) -> void:
+	if _cube.is_empty(): _cube = BoxMesh.new().get_mesh_arrays()
+	var b := Basis(Vector3.UP, turned); _pile(WorldLook.paint(color), _cube, Transform3D(b * Basis.from_scale(size), at), b)
+
+func _pile(look: Material, a: Array, t: Transform3D, turn: Basis) -> void:
+	if not _piles.has(look): _piles[look] = {}
+	var chunks: Dictionary = _piles[look]; var key := Vector2i(floori(t.origin.x / CHUNK), floori(t.origin.z / CHUNK))
+	if not chunks.has(key): chunks[key] = [PackedVector3Array(), PackedVector3Array(), PackedInt32Array()]
+	var p: Array = chunks[key]; var first: int = p[0].size(); var v: PackedVector3Array = a[Mesh.ARRAY_VERTEX]
+	p[0].append_array(t * v); p[1].append_array(Transform3D(turn, Vector3.ZERO) * (a[Mesh.ARRAY_NORMAL] as PackedVector3Array))
+	if a[Mesh.ARRAY_INDEX]: for k: int in a[Mesh.ARRAY_INDEX]: p[2].append(first + k)
+	else: for k in v.size(): p[2].append(first + k)
+
+## Everything that never moves is drawn as a few big meshes instead of hundreds of small ones. The colliders stay as they are.
+func merge_still() -> void:
+	for m: MeshInstance3D in find_children("*", "MeshInstance3D", true, false):
+		var on := m.get_parent()      # plates, doors and the like are AnimatableBody3D, which also counts as a StaticBody3D
+		if not (on is StaticBody3D and not on is AnimatableBody3D or m.has_meta("still")) or not m.mesh or m.mesh.get_surface_count() != 1 or m.cast_shadow != GeometryInstance3D.SHADOW_CASTING_SETTING_ON: continue
+		var a: Array = (m.mesh as PrimitiveMesh).get_mesh_arrays() if m.mesh is PrimitiveMesh else m.mesh.surface_get_arrays(0); if a[Mesh.ARRAY_VERTEX].size() > 4000: continue
+		var t := Transform3D.IDENTITY; var up: Node = m
+		while up != self: t = (up as Node3D).transform * t; up = up.get_parent()
+		_pile(m.material_override, a, t, t.basis.orthonormalized()); m.free()
+	for look: Material in _piles: for p: Array in _piles[look].values():
+		var a := []; a.resize(Mesh.ARRAY_MAX); a[Mesh.ARRAY_VERTEX] = p[0]; a[Mesh.ARRAY_NORMAL] = p[1]; a[Mesh.ARRAY_INDEX] = p[2]
+		var mesh := ArrayMesh.new(); mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, a); var m := MeshInstance3D.new(); m.mesh = mesh; m.material_override = look; add_child(m)
+	_piles.clear()
 
 func reset_objects() -> void:
 	Debris.clear()

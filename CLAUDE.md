@@ -54,6 +54,9 @@ Tejwant does the hardware and the direction. You write the code. Explain what ch
 | `scripts/zones/city_zone.gd`, `blast.gd` | Ruined houses from the `HOUSES` table, cars, exploding barrels, timed sweep |
 | `scripts/zones/park_zone.gd`, `flap.gd`, `fan.gd` | Machines set off by red plates, each a "station" with its own reset. Hinged panels, wind |
 | `tests/test_places.gd` | Parts 0 to 5: flags in both feels, ice and mud, city, machines, bridge |
+| `scripts/zones/district_zone.gd` | **Battle district** (v0.13): 5 x 5 streets, blocks from the `PLAN` table (tower, quad, plaza, ruin, yard, deck). Also the street map the tanks drive by |
+| `scripts/battle.gd`, `tank.gd` | Missions (`MISSIONS`), difficulty (`LEVELS`), tank types (`Tank.KINDS`), shells, armor. A tank without a battle is a practice target from the spawn menu |
+| `tests/test_battle.gd` | Parts 0 to 4: streets, damage, a whole mission, armor and repair, the other missions; also the v0.13 fixes |
 | `scripts/catalog.gd`, `built.gd` | **Spawn menu list**: one line in `GROUPS` and a case in `make()` adds a thing. Loose objects appear by themselves. `act` = what a link sets off |
 | `scripts/builder.gd`, `builder_hud.gd` | Build mode, links, five layout slots in `user://layouts/`. What he built is kept in `current.json` |
 | `scripts/world_rules.gd` | Wind, and `pace()`: how much soft gravity slows knocks. The physics panel is a page in `game_menu.gd` |
@@ -172,6 +175,7 @@ Provide a sandbox reset in the pause menu and on D-pad left.
   3. **Dark range**, `style_dark.png`: charcoal world with warm range lights.
 - Keep each style in one resource (colors, lights, fog, materials, HUD theme) so adding a fourth is easy. The HUD is dark text on light panels for Pencil, light text on dark panels for the other two.
 - Pencil shader: outlines from depth and normals. **Anchor the hatching and paper grain to world surfaces** (triplanar), not to the screen, or it will swim when the camera moves. Apply the style in the Sense view too. Watch the frame rate with both views on.
+- Asked for (Dec 2026): a fourth, **realistic** style. Waiting for his reference pictures, his yes to downloading free textures, and whether Sabot should look worn.
 - **He dislikes heavy fog.** Keep the view open to the far end of the map in every style.
 - Keep the floor grid faint in every style. Red accents and Chakra Petch throughout.
 - Compass (v0.8): slim strip with N/E/S/W, heading in the middle, and amber markers with distance to the other zones. Nothing may cover it: help text belongs in the menu.
@@ -202,6 +206,9 @@ One large open map, about 40 x 40 m at Sabot's scale (400 x 400 units), split in
 | **Workshop** | Arm area: sorting bins, cups to stack, levers, buttons and a crane to operate, a crate to load |
 | **Machine park** | Chain reactions: marble runs, trapdoors, pendulums, spinning fans, a bridge that drops when its target is hit |
 
+- He decided against medals and challenges (Dec 2026). Do not build them.
+- **Battle missions** (his idea, like an Armored Core mission against normal tanks): Clear the district, Deathmatch, Last stand.
+
 **Things to do**
 
 - **Free play** is the default. Nothing is locked.
@@ -220,6 +227,8 @@ Build it from reusable pieces, one scene per object, so adding more later is qui
 - Sabot is a real presence: his feet and hull push loose objects, and light ones cannot shove him. His feet follow slopes, stairs and moving platforms, and the body tilts to match.
 - Joints for hinges, ropes, seesaws and pendulums. Some objects break, into a limited number of pieces.
 - Different hit sounds and effects per material (paper, wood, steel, foam).
+- **Drawing:** `Zone.merge_still()` turns everything that never moves into a few big meshes after `build()`. Decoration without a collider goes through `_deco()`, which skips the nodes entirely (3,300 pieces took 0.8 s to load as nodes). A mesh that must move or change color may not sit under a StaticBody3D.
+- Going away calls `Zone.left()`: anything with a clock must stop there.
 - Sleep idle objects, and cap and fade old gels and debris. Stay above 60 fps with about 500 loose objects awake or asleep on his PC. Measure it, do not assume.
 - New tests that load the sandbox must set `Scores.keep`, `Sound.keep`, `Settings.keep`, `Builder.keep` and `HudLayout.keep` to false, or they overwrite his own files.
 - A shape query lists a hollow cup once per collision piece (11 times). Use `Props.found()` before pushing anything, or it flies off.
@@ -265,7 +274,7 @@ Driving the real Sabot over WiFi with the sim mirroring it. After that, and only
 7. First three zones: firing range, knockdown yard, obstacle course. **Stop and let him try it.**
 8. Arm mode and the workshop.
 9. The other zones, spawn menu with saved layouts, physics panel.
-10. Challenges and medals.
+10. ~~Challenges and medals.~~ Dropped by him.
 11. HUD variants and layout editing, world styles, sound, rumble, replay, photo mode.
 12. Export `build/SabotSimulator.exe` with the data embedded, and run it outside the editor.
 

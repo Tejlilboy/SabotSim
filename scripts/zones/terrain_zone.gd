@@ -74,7 +74,7 @@ func _land() -> void:
 
 ## Thin colored area on the flat floor, only to look at.
 func _patch(size: Vector3, at: Vector3, color: Color) -> void:
-	var m := MeshInstance3D.new(); var b := BoxMesh.new(); b.size = Vector3(size.x, 0.02, size.z); m.mesh = b; m.position = at + Vector3(0, 0.004, 0); m.material_override = WorldLook.paint(color); add_child(m)
+	var m := MeshInstance3D.new(); var b := BoxMesh.new(); b.size = Vector3(size.x, 0.02, size.z); m.mesh = b; m.position = at + Vector3(0, 0.004, 0); m.material_override = WorldLook.paint(color); add_child(m); m.set_meta("still", true)
 
 func _ice() -> void:
 	var mid := Vector3(ICE.get_center().x, 0.0, ICE.get_center().y)
@@ -129,4 +129,5 @@ func action() -> Dictionary:
 
 func start_run() -> void: player.place(global_position, global_rotation.y); seen = []; time = 0.0; last = -1.0; running = true; _show_flags()
 
+func left() -> void: if running: running = false; seen = []; _show_flags()
 func reset_zone() -> void: reset_objects(); running = false; seen = []; last = -1.0; _show_flags()

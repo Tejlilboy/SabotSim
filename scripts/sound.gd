@@ -5,7 +5,7 @@ extends RefCounted
 const FILE := "user://sound.json"
 ## [key, name in the menu, default 0..1]. The first group are channels: "Master" is everything together.
 const VOLUMES := [
-	["Master", "Everything", 0.8], ["Cannon", "Cannon", 0.9], ["Motors", "Cannon motors", 0.6], ["Impacts", "Impacts", 0.8],
+	["Master", "Everything", 0.8], ["Cannon", "Cannon", 0.9], ["Motors", "Cannon motors", 0.6], ["Impacts", "Impacts", 0.8], ["Tanks", "Enemy tanks", 0.7],
 	["Steps", "Footsteps", 0.6], ["Servos", "Leg servos", 0.35], ["Interface", "Menu and clicks", 0.6],
 ]
 const SHOT := [["crack", "Crack", 0.8], ["boom", "Boom", 0.8], ["clunk", "Breech clunk", 0.8], ["tail", "Rumble", 0.8]]

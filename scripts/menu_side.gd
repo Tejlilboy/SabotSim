@@ -22,7 +22,7 @@ func _draw() -> void:
 	for i in boxes.size():
 		var r := Rect2(o + boxes[i].position * k, boxes[i].size * k).grow(-3); var on := i == lit
 		draw_rect(r, Color(SabotHud.RED, 0.55) if on else Color(SabotHud.PAPER, 0.80)); draw_rect(r, SabotHud.INK if on else Color(SabotHud.INK, 0.55 if i == here else 0.25), false, 2.5 if on else 1.5)
-		draw_string(FONT, Vector2(r.position.x, r.get_center().y + 6), Sandbox.ZONES[i].short, HORIZONTAL_ALIGNMENT_CENTER, r.size.x, 18, Color.WHITE if on else SabotHud.INK)
+		draw_string(FONT, Vector2(r.position.x, r.get_center().y + 6), Sandbox.ZONES[i].short, HORIZONTAL_ALIGNMENT_CENTER, r.size.x, 18 if r.size.x > 95 else 14, Color.WHITE if on else SabotHud.INK)
 	var g := game.player.gait; var at := o + Vector2(g.pos.x, g.pos.z) * k; var way := Vector2(-sin(g.yaw), -cos(g.yaw)); var side := way.orthogonal()
 	draw_circle(at, 13, Color(0, 0, 0, 0.45), true, -1.0, true); draw_colored_polygon(PackedVector2Array([at + way * 11, at - way * 7 + side * 7, at - way * 3, at - way * 7 - side * 7]), Color(0.98, 0.72, 0.22))
 	var t: String = "You are in: " + Sandbox.ZONES[here].title; var about := ""

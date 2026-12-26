@@ -6,6 +6,7 @@ var kind := ""
 var data := {}
 var home := Transform3D.IDENTITY
 var broken := false
+var lives := 0         ## goes up each time it is put back, so a late explosion does not hit the new one
 signal smashed
 var _break_at := INF
 var _tick := 0
@@ -89,6 +90,6 @@ func _present(on: bool) -> void:
 func feels_wind(pull: float) -> bool: return sleeping and not freeze and _air * WorldRules.wind.length_squared() > pull * float(Props.MATERIALS[data.material].friction) * 0.5
 
 func put_back() -> void:
-	broken = false; _tick = 0; _present(true)
+	broken = false; lives += 1; _tick = 0; gravity_scale = 1.0; _present(true)
 	linear_velocity = Vector3.ZERO; angular_velocity = Vector3.ZERO; global_transform = home
 	reset_physics_interpolation()

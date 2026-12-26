@@ -31,6 +31,7 @@ var show_arc := true
 var skin := "camo"
 var feel := "real"
 var prediction := {}
+var shake := 0.0           ## 0..1, the camera trembles after a hit
 var cam_yaw := 0.0
 var cam_tilt := 0.32
 var dist := 11.0
@@ -186,7 +187,8 @@ func update_views(dt: float) -> void:
 	if free_cam: cam_yaw = wrapf(cam_yaw - _orbit.x * dt, -PI, PI)
 	else: cam_yaw = lerp_angle(cam_yaw, gait.yaw, 1.0 - exp(-dt * 4.0))
 
-	var third := _third_person(dt)
+	var third := _third_person(dt); shake = maxf(shake - dt * 2.2, 0.0)
+	if shake > 0.0: third = third.translated_local(Vector3(randf_range(-1, 1), randf_range(-1, 1), 0) * 0.14 * shake * shake)
 	var sense := arm.camera_view() if arm_fitted else rig.node("sense_cam").get_global_transform_interpolated().orthonormalized()
 	_aim_camera(cam, sense if swapped else third, swapped)
 	_aim_camera(inset_cam, third if swapped else sense, not swapped)

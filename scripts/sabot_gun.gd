@@ -79,7 +79,7 @@ func launch(pos: Vector3, vel: Vector3) -> void:
 	var back := pos - vel.normalized() * 1.6
 	var block := _ray(back, pos)
 	var n := MeshInstance3D.new(); n.mesh = _gel_mesh; n.material_override = _gel_mat; n.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF; add_child(n)
-	var g := {"pos": back if block else pos, "vel": vel, "node": n, "age": 0.0, "heavy": heavy, "mass": mass(), "drag": drag(), "still": false}
+	var g := {"pos": back if block else pos, "vel": vel, "node": n, "age": 0.0, "heavy": heavy, "mass": mass(), "drag": drag(), "still": false, "rest": 0}
 	gels.append(g); _show(g)
 	while gels.size() > int(t.gel.max_gels): _drop(gels[0])
 
@@ -90,7 +90,10 @@ func _fly(dt: float) -> void:
 	for g: Dictionary in gels.duplicate():
 		g.age += dt
 		if g.age > float(t.gel.life_s) or g.pos.y < -30.0: _drop(g); continue
-		if g.still: continue
+		if g.still:      # lying on something. Now and then it checks that this is still there, or it would hang in the air
+			g.rest += 1
+			if g.rest % 15 or _cast(g.pos + Vector3.UP * 0.02, Vector3.DOWN * 0.08): continue
+			g.still = false; g.vel = Vector3.ZERO
 		var s := Ballistics.step(g.vel, dt, gravity, g.drag, WorldRules.wind)
 		g.vel = s[1]
 		_sweep(g, s[0])
@@ -196,7 +199,7 @@ func _splat(g: Dictionary, hit: Dictionary) -> void:
 	add_child(p); p.global_position = hit.point + n * 0.03; p.emitting = true
 	var a := AudioStreamPlayer3D.new(); a.unit_size = 16.0; a.bus = "Impacts"; add_child(a); a.global_position = hit.point
 	var kind: String = hit.collider.get_meta("kind", "")
-	a.stream = load("res://sounds/cup_hit_%d.wav" % _rng.randi_range(1, 3)) if kind in ["paper_cup", "red_cup", "carton"] else load("res://sounds/gel_splat_%d.wav" % _rng.randi_range(1, 3))
+	a.stream = HitSounds.stream("cup_hit_%d" % _rng.randi_range(1, 3)) if kind in ["paper_cup", "red_cup", "carton"] else HitSounds.stream("gel_splat_%d" % _rng.randi_range(1, 3))
 	a.pitch_scale = _rng.randf_range(0.92, 1.08); a.play()
 	get_tree().create_timer(1.2).timeout.connect(func() -> void: p.queue_free(); a.queue_free())
 

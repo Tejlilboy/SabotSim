@@ -5,7 +5,7 @@ extends RefCounted
 ## size is a scale, except for the Sense view: there it is the share of the screen width.
 
 const FILE_NAME := "user://hud_layout.json"
-const PARTS := {"sense": "Sense view", "mode": "Mode panel", "dial": "Feet and twist", "compass": "Compass", "status": "Zone line", "prompt": "A button", "info": "Settings line", "servo": "Servo monitor"}
+const PARTS := {"sense": "Sense view", "mode": "Mode panel", "dial": "Feet and twist", "compass": "Compass", "status": "Zone line", "prompt": "A button", "info": "Settings line", "servo": "Servo monitor", "armor": "Armor in a battle"}
 const SMALL := 0.5
 const LARGE := 2.0
 const SENSE_SMALL := 0.15
@@ -13,7 +13,7 @@ const SENSE_LARGE := 0.60
 const BASE := {
 	"sense": {"x": 0.5, "y": 0.9645, "size": 0.25, "on": true}, "mode": {"x": 0.0214, "y": 0.9673, "size": 1.0, "on": true}, "dial": {"x": 0.9788, "y": 0.9604, "size": 1.0, "on": true},
 	"compass": {"x": 0.5, "y": 0.012, "size": 1.0, "on": true}, "status": {"x": 0.5, "y": 0.0924, "size": 1.0, "on": true}, "prompt": {"x": 0.5, "y": 0.70, "size": 1.0, "on": true},
-	"info": {"x": 0.02, "y": 0.02, "size": 1.0, "on": true}, "servo": {"x": 0.9788, "y": 0.45, "size": 1.0, "on": false}}
+	"info": {"x": 0.02, "y": 0.02, "size": 1.0, "on": true}, "servo": {"x": 0.9788, "y": 0.45, "size": 1.0, "on": false}, "armor": {"x": 0.0214, "y": 0.75, "size": 1.0, "on": true}}
 ## What a style changes about BASE.
 const STYLES := {
 	"standard": {}, "military": {},

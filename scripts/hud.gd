@@ -49,11 +49,12 @@ class Part extends Control:
 func setup(player: SabotPlayer) -> void:
 	p = player; use(Settings.value("hud"))
 	_setup_top_view()
-	_part("", _marker_main); _part("", _draw_fps); note.label_settings = LabelSettings.new(); note.hide(); add_child(note)     # only holds the text
+	_part("", _draw_battle); _part("", _marker_main); _part("", _draw_fps); note.label_settings = LabelSettings.new(); note.hide(); add_child(note)     # only holds the text
 	process_mode = Node.PROCESS_MODE_ALWAYS      # changes in the menu show at once behind it
-	for q: Array in [["sense", _draw_inset], ["mode", _draw_mode], ["dial", _draw_dial], ["servo", _draw_servo], ["info", _draw_info], ["status", _draw_status], ["prompt", _draw_prompt], ["compass", _draw_compass]]: parts[q[0]] = _part(q[0], q[1])
+	for q: Array in [["sense", _draw_inset], ["mode", _draw_mode], ["dial", _draw_dial], ["servo", _draw_servo], ["info", _draw_info], ["status", _draw_status], ["prompt", _draw_prompt], ["compass", _draw_compass], ["armor", _draw_armor]]: parts[q[0]] = _part(q[0], q[1])
 
 var parts := {}                ## id -> Part
+var battle: Battle             ## set by the sandbox
 var editing := false           ## the layout editor is open: hidden parts show too, and sizes do not follow the mode
 var holding := false           ## a part is being dragged: do not resize pictures yet
 var _inset_w := 0.25
@@ -72,6 +73,7 @@ func _base(id: String) -> Vector2:
 		"dial": return Vector2(280, 294)
 		"servo": return Vector2(280, 262)
 		"compass": return Vector2(620, 64)
+		"armor": return Vector2(292, 74)
 		"info": return Vector2(maxf(_wide(note.text.get_slice("\n", 0), 18), 60), 26)
 		"status": return Vector2(_wide(status if status else "Zone line", 20) + 36, 34)
 		"prompt": return Vector2(_wide(prompt if prompt else "What A does here", 20) + 74, 38)
@@ -301,6 +303,10 @@ func _draw_compass(c: Control) -> void:
 	c.draw_rect(Rect2(mid - 31, 0, 62, STRIP), RED)
 	_text(c, Vector2(mid - 31, 23), "%03d" % (roundi(deg) % 360), 21, Color.WHITE, HORIZONTAL_ALIGNMENT_CENTER, 62)
 	c.draw_colored_polygon(PackedVector2Array([Vector2(mid - 7, STRIP), Vector2(mid + 7, STRIP), Vector2(mid, STRIP + 7)]), RED)
+	if battle and battle.running:      # red: tanks
+		for t: Tank in battle.alive():
+			var e := t.global_position - p.gait.pos; var o := wrapf(rad_to_deg(atan2(e.x, -e.z)) - deg, -180.0, 180.0); var ex := mid + clampf(o, -SEEN + 3.0, SEEN - 3.0) * k
+			c.draw_colored_polygon(PackedVector2Array([Vector2(ex - 7, 1), Vector2(ex + 7, 1), Vector2(ex, 13)]), Color(0.93, 0.24, 0.18))
 	# places: a diamond on the strip's lower edge with the name under it. Outside the view: an arrow at that end
 	var taken := [Vector2(mid - 12, mid + 12)]
 	for m: Dictionary in places_near():
@@ -315,6 +321,36 @@ func _draw_compass(c: Control) -> void:
 		if taken.any(func(q: Vector2) -> bool: return from < q.y + 10 and from + w > q.x - 10): continue
 		taken.append(Vector2(from, from + w))
 		c.draw_string_outline(font, Vector2(from, STRIP + 27), t, HORIZONTAL_ALIGNMENT_LEFT, -1, 14, 5, Color(0.08, 0.09, 0.11, 0.8)); _text(c, Vector2(from, STRIP + 27), t, 14, Color(0.97, 0.97, 0.96))
+
+func _draw_armor(c: Control) -> void:
+	if not editing and not (battle and battle.running): return
+	var a := battle.armor if battle and battle.running else 100.0; var low := a < 30.0
+	_card(c, RED if low else INK); _text(c, Vector2(20, 32), "Armor", 19); _text(c, Vector2(110, 32), "%d%%" % ceili(a), 22, RED if low else INK, HORIZONTAL_ALIGNMENT_RIGHT, c.size.x - 130)
+	for i in 20: c.draw_rect(Rect2(20 + i * 12.7, 46, 10.5, 12), (RED if low else INK) if a > i * 5.0 else SOFT)
+
+## Over the whole screen during a mission: big messages, health over the tanks, who is taking aim, where a hit came from, and the result.
+func _draw_battle(c: Control) -> void:
+	if not battle: return
+	var mid := c.size / 2; const HOT := Color(0.96, 0.26, 0.18)
+	if battle.said_for > 0.0:
+		var t := _say(battle.said); var w := font.get_string_size(t, HORIZONTAL_ALIGNMENT_LEFT, -1, 38).x; var fade := clampf(battle.said_for * 2.0, 0.0, 1.0); var y := c.size.y * 0.22
+		c.draw_rect(Rect2(mid.x - w / 2 - 40, y - 42, w + 80, 58), Color(PAPER, 0.82 * fade)); c.draw_rect(Rect2(mid.x - w / 2 - 40, y - 42, w + 80, 3), Color(RED, fade)); _text(c, Vector2(mid.x - w / 2, y), t, 38, Color(INK, fade))
+	if battle.result and p.mode == SabotPlayer.Mode.WALK and battle.zone.here().length() < 200.0 and battle.said_for <= 0.0 and prompt:
+		var b := Rect2(mid.x - 230, c.size.y * 0.17, 460, 40 + battle.result.size() * 30); c.draw_rect(b, Color(PAPER, 0.9)); c.draw_rect(Rect2(b.position, Vector2(b.size.x, 3)), RED)
+		for i in battle.result.size(): _text(c, b.position + Vector2(24, 40 + i * 30), battle.result[i], 24 if i == 0 else 19, RED if i == 0 else INK)
+	if not battle.running: return
+	for h: Array in battle.hits_from:
+		var v := Basis(Vector3.UP, -p.cam.global_rotation.y) * (h[0] as Vector3); var a := atan2(v.z, v.x); c.draw_arc(mid, c.size.y * 0.27, a - 0.32, a + 0.32, 24, Color(HOT, clampf(h[1], 0.0, 1.0) * 0.85), 12.0, true)
+	for t: Tank in battle.alive():
+		var at := t.global_position + Vector3(0, 3.0 * t.data.size, 0); var far := t.global_position.distance_to(p.gait.pos)
+		if not t.sees and t._last_hit <= 0.0: continue
+		if p.cam.is_position_behind(at) or not Rect2(Vector2.ZERO, c.size).grow(-30).has_point(p.cam.unproject_position(at)):
+			if t.warned <= 0.0: continue      # out of the picture and taking aim: an arrow at the rim
+			var v := Basis(Vector3.UP, -p.cam.global_rotation.y) * (t.global_position - p.gait.pos); var d := Vector2(v.x, v.z).normalized(); var e := mid + d * Vector2(c.size.x * 0.40, c.size.y * 0.33); var n := d.orthogonal()
+			c.draw_colored_polygon(PackedVector2Array([e + d * 24, e - d * 8 + n * 18, e - d * 8 - n * 18]), HOT); continue
+		var s := p.cam.unproject_position(at); var full: float = t.hp / t.data.hp
+		c.draw_rect(Rect2(s.x - 37, s.y - 4, 74, 9), Color(0, 0, 0, 0.6)); c.draw_rect(Rect2(s.x - 35, s.y - 2, 70 * full, 5), HOT if full < 0.35 else Color(0.97, 0.97, 0.96)); _bright(c, s + Vector2(-60, -10), "%.1f m" % (far * 0.1), 14, HORIZONTAL_ALIGNMENT_CENTER, 120)
+		if t.warned > 0.0: c.draw_arc(s + Vector2(52, 0), 9, -PI / 2, -PI / 2 + TAU * clampf(t.warned / t.aim_time, 0.0, 1.0), 24, HOT, 5.0, true)
 
 ## Every place except the one he is in, nearest first: {"name", "bearing" in degrees from north, "far" in units}.
 func places_near() -> Array:

@@ -90,5 +90,6 @@ func action() -> Dictionary:
 	if run_left > 0.0: return {"text": "Stop the run", "call": func() -> void: run_left = 0.0; _result = "Run stopped"}
 	return {"text": "Pop-up run, 45 seconds", "call": start_run} if here().length() < 12.0 else {}
 
+func left() -> void: if run_left > 0.0: run_left = 0.0; _result = "Run stopped"
 func reset_zone() -> void:
 	reset_objects(); points = 0; hits = 0; last = ""; run_left = 0.0; _result = ""; _up = null; _gap = 1.0

@@ -22,7 +22,10 @@ func build() -> void:
 		var a: AABB = global_transform.affine_inverse() * m.global_transform * m.get_aabb(); box = a if first else box.merge(a); first = false
 	if ghost: process_mode = Node.PROCESS_MODE_DISABLED; physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
 
+var _tinted: Material
 func tint(m: Material) -> void:
+	if m == _tinted: return
+	_tinted = m
 	for n: Node in find_children("*", "MeshInstance3D", true, false): n.material_overlay = m
 
 func spot() -> Vector3: return _loose[0][0].global_position if single and not _loose[0][0].broken else global_position
