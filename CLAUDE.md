@@ -30,9 +30,12 @@ Tejwant does the hardware and the direction. You write the code. Explain what ch
 | `scripts/sabot_gun.gd`, `ballistics.gd`, `data/tuning.json` | Wheels, gels, marks, landing prediction, and all their numbers |
 | `scripts/hud.gd` | The approved HUD, each part drawn in its own rectangle |
 | `scripts/world_look.gd` | Light, fog and floor until the world styles exist |
-| `scripts/props.gd` | The table of loose objects |
+| `scripts/props.gd`, `prop_body.gd`, `debris.gd` | Table of materials and loose objects, how they sound and break, capped fading pieces |
+| `scripts/machines.gd`, `machine.gd`, `plate.gd` | Things with joints: steel plate, swinging target, wrecking ball, seesaw |
+| `scripts/hit_sounds.gd`, `source/sounds/make_hits.py` | Impact sounds per material, and the script that made the new ones |
 | `tests/run_all.sh` | Runs every test side by side, under a minute. Run after any change |
 | `tests/test_aim.gd`, `test_gun.gd` | Fire stance rules; gels, marker accuracy and firing rules |
+| `tests/test_physics.gd` | Stacks, breaking, joints, 500 objects |
 | `tests/test_terrain.gd`, `test_yard.gd` | Walking rules on ramps, stairs, rubble, gaps, walls and ledges; the real yard with physics |
 | `tests/test_rig.gd` | Run after touching the rig: `godot --headless --path . -s tests/test_rig.gd` |
 | `sounds/` | Cannon (5 variations), flywheel loop, steps, splats, hits |
@@ -181,6 +184,7 @@ Build it from reusable pieces, one scene per object, so adding more later is qui
 ## Physics quality
 
 - Jolt, 120 Hz. Test stacks: a 10-cup pyramid and a 12-high tower must stand still untouched for 60 seconds.
+- Placed objects start asleep and wake when touched. At true gravity a 12-high tower slumps once woken (the blocks are small for a 120 Hz step). Floaty and Soft hold.
 - Give each object a real mass, friction, bounce and center of mass. Keep these in one table so they are easy to tune.
 - Sabot is a real presence: his feet and hull push loose objects, and light ones cannot shove him. His feet follow slopes, stairs and moving platforms, and the body tilts to match.
 - Joints for hinges, ropes, seesaws and pendulums. Some objects break, into a limited number of pieces.
@@ -195,6 +199,17 @@ Build it from reusable pieces, one scene per object, so adding more later is qui
 - Controller rumble on firing and footsteps
 - Photo mode: pause, free camera, save a clean PNG
 - Settings: attachment, skin, world style, HUD variant and layout, sound volume, aim arc, heavy round, real or arcade feel (real is the default)
+
+## Audio rework: planned, revisit when Tejwant asks
+
+His verdict on v0.4: firing "sounds like somebody hitting a bass drum", and the motor spinning gets annoying fast. He wants a punchy, howitzer-like shot. Proposed to him, he said to keep it for later:
+
+- **Shot in layers:** short sharp crack, gritty boom that drops in pitch, piston and breech clunk, 2 to 3 second rumbling tail. Vary each shot, duck other sounds briefly, and share one tail in rapid fire.
+- **Motors:** clear spin-up whine, then a quiet low hum when ready, a small dip on each shot, soft wind-down.
+- **Three shot sounds to switch between in the game:** Field howitzer (suggested default), Tank gun, Scaled-down howitzer. Generated from scratch, or free recordings if those do not sound real enough.
+- **Settings:** separate volumes for master, cannon, motors, impacts, footsteps and servos, interface. He wants many audio aspects adjustable one by one.
+
+Claude cannot hear the result, so he judges every sound.
 
 ## Android port: on hold
 

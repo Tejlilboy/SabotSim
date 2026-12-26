@@ -182,6 +182,7 @@ func _splat(g: Dictionary, hit: Dictionary) -> void:
 	var mat := StandardMaterial3D.new(); mat.albedo_color = Color(0.20, 0.62, 0.84, 0.9); mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA; mat.cull_mode = BaseMaterial3D.CULL_DISABLED; mat.roughness = 0.15; m.material_override = mat
 	m.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	(hit.collider as Node).add_child(m)
+	if hit.collider is PropBody and hit.collider.broken: m.hide()
 	m.global_transform = Transform3D(Basis(side, n, side.cross(n)), hit.point + n * _rng.randf_range(0.008, 0.014))
 	_marks.append(m)
 	while _marks.size() > int(t.gel.max_marks):
@@ -194,7 +195,7 @@ func _splat(g: Dictionary, hit: Dictionary) -> void:
 	add_child(p); p.global_position = hit.point + n * 0.03; p.emitting = true
 	var a := AudioStreamPlayer3D.new(); a.unit_size = 16.0; add_child(a); a.global_position = hit.point
 	var kind: String = hit.collider.get_meta("kind", "")
-	a.stream = load("res://sounds/cup_hit_%d.wav" % _rng.randi_range(1, 3)) if kind in ["paper_cup", "carton"] else load("res://sounds/gel_splat_%d.wav" % _rng.randi_range(1, 3))
+	a.stream = load("res://sounds/cup_hit_%d.wav" % _rng.randi_range(1, 3)) if kind in ["paper_cup", "red_cup", "carton"] else load("res://sounds/gel_splat_%d.wav" % _rng.randi_range(1, 3))
 	a.pitch_scale = _rng.randf_range(0.92, 1.08); a.play()
 	get_tree().create_timer(1.2).timeout.connect(func() -> void: p.queue_free(); a.queue_free())
 

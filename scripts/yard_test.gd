@@ -2,7 +2,7 @@ extends Node3D
 ## The test yard: uneven ground, loose objects and a small range. The first piece of the sandbox.
 
 const STONE := Color(0.42, 0.43, 0.45)
-const PLACES := [["Range", Vector3(38, 0, 0), 0.0], ["Loose objects", Vector3(0, 0, 0), 0.0], ["Ramp", Vector3(-9, 0, -2), 0.0], ["Stairs", Vector3(9, 0, -2), 0.0],
+const PLACES := [["Range", Vector3(38, 0, 0), 0.0], ["Machines", Vector3(62, 0, 0), 0.0], ["Loose objects", Vector3(0, 0, 0), 0.0], ["Ramp", Vector3(-9, 0, -2), 0.0], ["Stairs", Vector3(9, 0, -2), 0.0],
 	["Rubble", Vector3(-20, 0, -2), 0.0], ["Hills", Vector3(20, 0, 0), 0.0], ["Stepping stones", Vector3(0, 0, 9), PI], ["Tunnel", Vector3(-11, 0, 9), PI]]
 ## True small-scale gravity looks sped up on a robot this big on screen. Tejwant picked Floaty. Falls take 1/sqrt(share) as long.
 const GRAVITY := [["Floaty", 0.2], ["Soft", 0.4], ["True scale", 1.0]]
@@ -14,6 +14,9 @@ var hud := SabotHud.new()
 var place := 0
 var pull := 0
 var help_on := true
+var _machines := []
+var _rest_ticks := 0
+var _to_rest := []       # just placed: put to sleep once all their neighbours are there too
 var _loose := []         # [body, where it started]
 # shortcuts for the tests
 var gait: SabotGait:
@@ -33,6 +36,7 @@ func _ready() -> void:
 	_build_world()
 	_build_range()
 	_build_loose()
+	_build_machines()
 	add_child(player)
 	add_child(hud); hud.setup(player)
 	set_pull(0)
@@ -63,20 +67,26 @@ func _process(_dt: float) -> void:
 	hud.note.label_settings.font_size = 15
 	hud.note.position = Vector2(28, 60)
 
+func _physics_process(_dt: float) -> void:
+	if _to_rest.is_empty(): return
+	# the engine only accepts this once the objects have been through a step together, so ask a few ticks in a row
+	for b: PropBody in _to_rest: PhysicsServer3D.body_set_state(b.get_rid(), PhysicsServer3D.BODY_STATE_SLEEPING, true)
+	_rest_ticks += 1
+	if _rest_ticks >= 3: _to_rest.clear(); _rest_ticks = 0
+
 func set_pull(i: int) -> void:
 	pull = i
 	player.gun.gravity = 98.1 * GRAVITY[i][1]
 	PhysicsServer3D.area_set_param(get_world_3d().space, PhysicsServer3D.AREA_PARAM_GRAVITY, player.gun.gravity)
-	for o: Array in _loose: o[0].sleeping = false
 
 ## Puts every object back and stands Sabot at the start of the area he is in.
 func restart() -> void:
 	player.gun.clear()
 	go_to(PLACES[place][1], PLACES[place][2])
-	for o: Array in _loose:
-		var b: RigidBody3D = o[0]
-		b.linear_velocity = Vector3.ZERO; b.angular_velocity = Vector3.ZERO; b.global_transform = o[1]
-		b.reset_physics_interpolation()
+	Debris.clear()
+	for o: Array in _loose: o[0].put_back(); _to_rest.append(o[0])
+	_rest_ticks = 0
+	for m: Machine in _machines: m.reset()
 
 func go_to(p: Vector3, heading: float) -> void: player.place(p, heading)
 
@@ -156,7 +166,7 @@ func _build_range() -> void:
 
 func _build_loose() -> void:
 	for row in 4:   # on the range tables
-		for i in 4 - row: _drop("paper_cup", Vector3(31 + (i - (3 - row) * 0.5) * 0.82, 1.2 + row * 0.95, -13))
+		for i in 4 - row: _drop("paper_cup" if (row + i) % 2 else "red_cup", Vector3(31 + (i - (3 - row) * 0.5) * 0.82, 1.2 + row * 0.95, -13))
 	for row in 6:
 		for i in 2: _drop("foam_block", Vector3(44.7 + i * 0.56, 1.2 + row * 0.5, -13))
 	for i in 4: _drop("empty_can", Vector3(36.4 + i * 1.05, 0.8, -10))
@@ -170,8 +180,30 @@ func _build_loose() -> void:
 	for i in 3: _drop("foam_ball", Vector3(-10 + i, 2.0, -14))
 	for i in 3: _drop("paper_cup", Vector3(-12 + i, 0, 18))
 
-func _drop(kind: String, at: Vector3) -> RigidBody3D:
+## Placed objects rest until touched, so stacks do not shift by themselves. Pass false for one that should fall.
+func _drop(kind: String, at: Vector3, resting := true) -> PropBody:
 	var b := Props.make(kind)
-	b.position = at + Vector3(0, Props.height(kind) / 2 + 0.005, 0)
-	add_child(b); _loose.append([b, b.transform])
+	b.position = at + Vector3(0, Props.height(kind) / 2 + 0.003, 0)
+	add_child(b); b.home = b.global_transform; _loose.append([b, b.transform])
+	if resting: _to_rest.append(b); _rest_ticks = 0
 	return b
+
+func _build_machines() -> void:
+	var x := 62.0
+	for i in 4: _machines.append(Machines.steel_plate(self, Vector3(x - 3.6 + i * 2.4, 0, -19)))
+	for i in 2: _machines.append(Machines.swinging_target(self, Vector3(x - 8 - i * 3.2, 0, -14)))
+	_machines.append(Machines.wrecking_ball(self, Vector3(x + 9, 0, -12)))
+	for row in 8:   # tower for the wrecking ball
+		_drop("foam_plank", Vector3(x + 9, row * 0.3, -14))
+	_machines.append(Machines.seesaw(self, Vector3(x + 6.2, 0, -8), PI / 2))
+	_drop("foam_ball", Vector3(x + 4.5, 0.0, -11))
+	# breakable: a tile wall, bottles on a table, crates
+	for row in 3:
+		for i in 4: _drop("tile", Vector3(x - 1.53 + i * 1.02, row * 1.0, -14))
+	_box(Vector3(5, 0.8, 1.2), Vector3(x, 0.4, -9.5))
+	for i in 5: _drop("bottle", Vector3(x - 1.8 + i * 0.9, 0.8, -9.5))
+	_drop("crate", Vector3(x - 5.5, 0, -10)); _drop("crate", Vector3(x - 5.5, 1.2, -10)); _drop("crate", Vector3(x - 7.0, 0, -10))
+	for i in 24:   # dominoes in a curve
+		var t := i / 23.0 * 1.5
+		var d := _drop("domino", Vector3(x - 14 + sin(t) * 8.0, 0, 2 - cos(t) * 8.0))
+		d.rotation.y = -t + PI / 2; d.home = d.global_transform; _loose[-1][1] = d.transform

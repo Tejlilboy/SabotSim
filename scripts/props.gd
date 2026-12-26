@@ -1,46 +1,44 @@
 class_name Props
 extends RefCounted
 ## Every loose object in one table. Add a line here and it exists.
-## size in units (1 = 10 cm), mass in kg. Shapes: box [x, y, z], cup [top r, bottom r, height], can [r, height], ball [r].
+## size in units (1 = 10 cm), mass in kg. com = how far the center of mass sits above the middle.
+## Shapes: box [x, y, z], cup [top r, bottom r, height] (hollow, open below), can [r, height], ball [r], bottle [r, height].
+## breaks = {"at": impulse that breaks it, "into": [x, y, z] pieces}. A gel carries about 0.1, a heavy round 2.
 
+const MATERIALS := {
+	"paper":   {"friction": 0.45, "bounce": 0.15, "sound": "cup_hit", "loud": -8.0},
+	"foam":    {"friction": 0.70, "bounce": 0.20, "sound": "foam_hit", "loud": -8.0},
+	"wood":    {"friction": 0.50, "bounce": 0.10, "sound": "wood_hit", "loud": -4.0},
+	"tin":     {"friction": 0.35, "bounce": 0.15, "sound": "can_hit", "loud": -9.0},
+	"steel":   {"friction": 0.35, "bounce": 0.30, "sound": "plate_ding", "loud": -8.0},
+	"glass":   {"friction": 0.35, "bounce": 0.10, "sound": "can_hit", "loud": -10.0, "break_sound": "glass_break"},
+	"plaster": {"friction": 0.60, "bounce": 0.05, "sound": "wood_hit", "loud": -10.0, "break_sound": "plaster_break"},
+	"rubber":  {"friction": 0.80, "bounce": 0.60, "sound": "foam_hit", "loud": -8.0},
+}
 const TABLE := {
-	"paper_cup":   {"shape": "cup", "size": [0.27, 0.38, 0.95], "mass": 0.003, "friction": 0.45, "bounce": 0.15, "color": Color(0.86, 0.85, 0.80)},
-	"foam_block":  {"shape": "box", "size": [0.5, 0.5, 0.5], "mass": 0.005, "friction": 0.7, "bounce": 0.2, "color": Color(0.72, 0.24, 0.20)},
-	"wood_block":  {"shape": "box", "size": [0.4, 0.4, 0.8], "mass": 0.080, "friction": 0.5, "bounce": 0.1, "color": Color(0.70, 0.54, 0.35)},
-	"empty_can":   {"shape": "can", "size": [0.33, 1.2], "mass": 0.014, "friction": 0.35, "bounce": 0.15, "color": Color(0.62, 0.65, 0.68)},
-	"foam_ball":   {"shape": "ball", "size": [0.35], "mass": 0.006, "friction": 0.6, "bounce": 0.55, "color": Color(0.85, 0.62, 0.18)},
-	"carton":      {"shape": "box", "size": [1.4, 1.1, 1.4], "mass": 0.120, "friction": 0.5, "bounce": 0.05, "color": Color(0.60, 0.47, 0.32)},
+	"paper_cup":   {"shape": "cup", "size": [0.27, 0.38, 0.95], "mass": 0.003, "material": "paper", "color": Color(0.86, 0.85, 0.80)},
+	"red_cup":     {"shape": "cup", "size": [0.27, 0.38, 0.95], "mass": 0.003, "material": "paper", "color": Color(0.72, 0.22, 0.20)},
+	"foam_block":  {"shape": "box", "size": [0.5, 0.5, 0.5], "mass": 0.005, "material": "foam", "color": Color(0.72, 0.24, 0.20)},
+	"foam_plank":  {"shape": "box", "size": [1.5, 0.3, 0.5], "mass": 0.006, "material": "foam", "color": Color(0.80, 0.79, 0.75)},
+	"foam_ball":   {"shape": "ball", "size": [0.35], "mass": 0.006, "material": "rubber", "color": Color(0.85, 0.62, 0.18)},
+	"wood_block":  {"shape": "box", "size": [0.4, 0.4, 0.8], "mass": 0.080, "material": "wood", "color": Color(0.70, 0.54, 0.35)},
+	"domino":      {"shape": "box", "size": [0.5, 1.0, 0.16], "mass": 0.008, "material": "wood", "color": Color(0.80, 0.79, 0.75)},
+	"empty_can":   {"shape": "can", "size": [0.33, 1.2], "mass": 0.014, "material": "tin", "color": Color(0.62, 0.65, 0.68)},
+	"steel_ball":  {"shape": "ball", "size": [0.25], "mass": 0.510, "material": "steel", "color": Color(0.55, 0.57, 0.60)},
+	"carton":      {"shape": "box", "size": [1.4, 1.1, 1.4], "mass": 0.120, "material": "paper", "color": Color(0.60, 0.47, 0.32)},
+	"bottle":      {"shape": "bottle", "size": [0.32, 1.5], "mass": 0.030, "material": "glass", "com": -0.2, "color": Color(0.30, 0.52, 0.40), "breaks": {"at": 0.05, "into": [2, 3, 2]}},
+	"tile":        {"shape": "box", "size": [1.0, 1.0, 0.2], "mass": 0.060, "material": "plaster", "color": Color(0.80, 0.79, 0.76), "breaks": {"at": 0.06, "into": [3, 3, 1]}},
+	"crate":       {"shape": "box", "size": [1.2, 1.2, 1.2], "mass": 0.200, "material": "wood", "color": Color(0.58, 0.44, 0.28), "breaks": {"at": 1.2, "into": [2, 2, 2]}},
 }
 const WORLD := 1    # collision layers: things he walks on
 const LOOSE := 2    # things he pushes
 const SABOT := 4
+static var _cache := {}   # meshes, shapes and materials are shared by every object of a kind
 
-static func make(kind: String) -> RigidBody3D:
+static func make(kind: String) -> PropBody:
 	var d: Dictionary = TABLE[kind]
-	var s: Array = d.size
-	var mesh: Mesh; var shape: Shape3D
-	match d.shape:
-		"box":
-			mesh = BoxMesh.new(); mesh.size = Vector3(s[0], s[1], s[2])
-			shape = BoxShape3D.new(); shape.size = mesh.size
-		"cup":
-			mesh = CylinderMesh.new(); mesh.top_radius = s[0]; mesh.bottom_radius = s[1]; mesh.height = s[2]; mesh.radial_segments = 20; mesh.rings = 0
-			shape = mesh.create_convex_shape()
-		"can":
-			mesh = CylinderMesh.new(); mesh.top_radius = s[0]; mesh.bottom_radius = s[0]; mesh.height = s[1]; mesh.radial_segments = 20; mesh.rings = 0
-			shape = CylinderShape3D.new(); shape.radius = s[0]; shape.height = s[1]
-		"ball":
-			mesh = SphereMesh.new(); mesh.radius = s[0]; mesh.height = s[0] * 2.0
-			shape = SphereShape3D.new(); shape.radius = s[0]
-	var b := RigidBody3D.new()
-	b.mass = d.mass; b.collision_layer = LOOSE; b.collision_mask = WORLD | LOOSE | SABOT
-	b.continuous_cd = true
-	var pm := PhysicsMaterial.new(); pm.friction = d.friction; pm.bounce = d.bounce; b.physics_material_override = pm
-	if d.shape == "ball": b.angular_damp = 0.6
-	var mi := MeshInstance3D.new(); mi.mesh = mesh
-	var m := StandardMaterial3D.new(); m.albedo_color = d.color; m.roughness = 0.8; mi.material_override = m
-	var c := CollisionShape3D.new(); c.shape = shape
-	b.add_child(mi); b.add_child(c); b.set_meta("kind", kind)
+	var b := PropBody.new()
+	b.setup(kind, d, parts(kind))
 	return b
 
 static func height(kind: String) -> float:
@@ -49,3 +47,61 @@ static func height(kind: String) -> float:
 		"box": return d.size[1]
 		"ball": return d.size[0] * 2.0
 	return d.size[-1]
+
+## {"mesh", "look", "shapes", "surface"}
+static func parts(kind: String) -> Dictionary:
+	if _cache.has(kind): return _cache[kind]
+	var d: Dictionary = TABLE[kind]; var s: Array = d.size; var m: Dictionary = MATERIALS[d.material]
+	var mesh: Mesh; var shapes := []
+	match d.shape:
+		"box":
+			mesh = BoxMesh.new(); mesh.size = Vector3(s[0], s[1], s[2])
+			var q := BoxShape3D.new(); q.size = mesh.size; q.margin = 0.005; shapes.append(q)
+		"can":
+			mesh = CylinderMesh.new(); mesh.top_radius = s[0]; mesh.bottom_radius = s[0]; mesh.height = s[1]; mesh.radial_segments = 20; mesh.rings = 0
+			var q := CylinderShape3D.new(); q.radius = s[0]; q.height = s[1]; q.margin = 0.005; shapes.append(q)
+		"ball":
+			mesh = SphereMesh.new(); mesh.radius = s[0]; mesh.height = s[0] * 2.0; mesh.radial_segments = 24; mesh.rings = 12
+			var q := SphereShape3D.new(); q.radius = s[0]; shapes.append(q)
+		"cup":
+			var h: float = s[2] / 2; var w := 0.035
+			mesh = _lathe([Vector2(0, h), Vector2(s[0], h), Vector2(s[1], -h), Vector2(s[1] - w, -h), Vector2(s[0] - w, h - w), Vector2(0, h - w)])
+			var n := 10
+			for i in n:   # wall made of ten flat pieces, so the cup is really hollow
+				var pts := PackedVector3Array()
+				for a: float in [TAU * i / n, TAU * (i + 1) / n]:
+					var o := Vector3(cos(a), 0, sin(a))
+					for p: Vector2 in [Vector2(s[0], h), Vector2(s[1], -h), Vector2(s[1] - w, -h), Vector2(s[0] - w, h)]: pts.append(o * p.x + Vector3(0, p.y, 0))
+				shapes.append(_hull(pts))
+			var lid := PackedVector3Array()
+			for i in n:
+				for y: float in [h, h - w]: lid.append(Vector3(cos(TAU * i / n) * s[0], y, sin(TAU * i / n) * s[0]))
+			shapes.append(_hull(lid))
+		"bottle":
+			var h: float = s[1] / 2; var r: float = s[0]
+			mesh = _lathe([Vector2(0, h), Vector2(r * 0.4, h), Vector2(r * 0.4, h * 0.45), Vector2(r, h * 0.1), Vector2(r, -h), Vector2(0, -h)])
+			var low := CylinderShape3D.new(); low.radius = r; low.height = h * 1.1
+			var neck := CylinderShape3D.new(); neck.radius = r * 0.42; neck.height = h * 0.9
+			shapes = [[low, Vector3(0, -h * 0.45, 0)], [neck, Vector3(0, h * 0.55, 0)]]
+	var look := StandardMaterial3D.new(); look.albedo_color = d.color; look.roughness = 0.35 if d.material in ["tin", "steel", "glass"] else 0.85; look.metallic = 0.6 if d.material in ["tin", "steel"] else 0.0
+	var pm := PhysicsMaterial.new(); pm.friction = m.friction; pm.bounce = m.bounce
+	_cache[kind] = {"mesh": mesh, "look": look, "shapes": shapes, "surface": pm}
+	return _cache[kind]
+
+static func _hull(pts: PackedVector3Array) -> ConvexPolygonShape3D:
+	var c := ConvexPolygonShape3D.new(); c.points = pts; c.margin = 0.004; return c
+
+## Spins an outline (radius, height) around the Y axis. Points run from the top, down the outside.
+static func _lathe(line: Array) -> ArrayMesh:
+	var st := SurfaceTool.new(); st.begin(Mesh.PRIMITIVE_TRIANGLES); var n := 24
+	for k in line.size() - 1:
+		st.set_smooth_group(k)
+		var a: Vector2 = line[k]; var b: Vector2 = line[k + 1]
+		for i in n:
+			var u := TAU * i / n; var v := TAU * (i + 1) / n
+			var q := [Vector3(cos(u) * a.x, a.y, sin(u) * a.x), Vector3(cos(v) * a.x, a.y, sin(v) * a.x), Vector3(cos(v) * b.x, b.y, sin(v) * b.x), Vector3(cos(u) * b.x, b.y, sin(u) * b.x)]
+			for t: Array in [[0, 1, 2], [0, 2, 3]]:
+				if (q[t[0]] as Vector3).is_equal_approx(q[t[1]]) or (q[t[1]] as Vector3).is_equal_approx(q[t[2]]) or (q[t[0]] as Vector3).is_equal_approx(q[t[2]]): continue
+				for j: int in t: st.add_vertex(q[j])
+	st.generate_normals()
+	return st.commit()
