@@ -20,6 +20,8 @@ func status() -> String: return ""
 func action() -> Dictionary: return {}
 func zone_tick(_dt: float) -> void: pass
 func reset_zone() -> void: reset_objects()
+## Where he arrives with fast travel.
+func start() -> Vector3: return global_position
 ## He went somewhere else: runs with a clock stop here.
 func left() -> void: pass
 

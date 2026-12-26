@@ -44,7 +44,7 @@ func say(t: String, secs := 3.0) -> void: said = t; said_for = secs
 # --- the mission ----------------------------------------------------------------------------------------------------
 func start(what := mission) -> void:
 	_clear(); mission = what; player.set_tool(false); player.gun.clear(); zone.reset_objects(); zone.fill_pads()
-	player.place(zone.global_position, 0.0); running = true; armor = FULL; kills = 0; points = 0; lost = 0; time = 0.0; wave = 0; result = []; hits_from = []; safe = 2.0; _fired = player.gun.fired; _landed = 0; _wait = 1.5; Blast.hurts = _barrel
+	player.place(zone.start(), 0.0); running = true; armor = FULL; kills = 0; points = 0; lost = 0; time = 0.0; wave = 0; result = []; hits_from = []; safe = 2.0; _fired = player.gun.fired; _landed = 0; _wait = 1.5; Blast.hurts = _barrel
 	say(MISSIONS[mission].name, 3.0)
 
 func stop() -> void:
@@ -113,7 +113,7 @@ func hurt(much: float, from: Vector3) -> void:
 	if armor > 0.0: return
 	lost += 1; Blast.flash(self, player.gait.pos + Vector3(0, 1.5, 0), 98.1, 1.6); HitSounds.play(self, "plaster", player.gait.pos, 80.0, true)
 	if mission != "deathmatch": var best := "Last stand: wave %d" % wave if mission == "stand" else "Sabot is knocked out"; _end(best, mission == "stand" and Scores.offer("stand", wave)); return
-	points = maxi(points - 2, 0); armor = FULL; safe = 4.0; say("Knocked out. Back at the start", 3.0); player.place(zone.global_position, 0.0)
+	points = maxi(points - 2, 0); armor = FULL; safe = 4.0; say("Knocked out. Back at the start", 3.0); player.place(zone.start(), 0.0)
 
 func _barrel(at: Vector3, reach: float) -> void: var d := at.distance_to(player.gait.pos); if d < reach: hurt(25.0 * (1.0 - d / reach), at)
 func _exit_tree() -> void: Blast.hurts = Callable()

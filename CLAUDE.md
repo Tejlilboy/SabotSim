@@ -54,7 +54,7 @@ Tejwant does the hardware and the direction. You write the code. Explain what ch
 | `scripts/zones/city_zone.gd`, `blast.gd` | Ruined houses from the `HOUSES` table, cars, exploding barrels, timed sweep |
 | `scripts/zones/park_zone.gd`, `flap.gd`, `fan.gd` | Machines set off by red plates, each a "station" with its own reset. Hinged panels, wind |
 | `tests/test_places.gd` | Parts 0 to 5: flags in both feels, ice and mud, city, machines, bridge |
-| `scripts/zones/district_zone.gd` | **Battle district** (v0.14): a ruined city, about 25 x 27 m. `NODES` (crossings) and `ROADS` (from, to, kind, corners to round off) are the whole street plan; blocks, pavements, buildings, markings and the tanks' routes follow from it. The ring road comes first, in order. `SPECIAL` holds the plaza, park, yards, deck and tower |
+| `scripts/zones/district_zone.gd` | **Big city**, the battle district (v0.14): a ruined city, about 25 x 27 m. `NODES` (crossings) and `ROADS` (from, to, kind, corners to round off) are the whole street plan; blocks, pavements, buildings, markings and the tanks' routes follow from it. The ring road comes first, in order. `SPECIAL` holds the plaza, park, yards, deck and tower |
 | `scripts/ruins.gd` | Ruined buildings (one line in `HOUSES` each), rubble heaps, bare trees. Each is made once and shared by all copies |
 | `textures/`, `shaders/real.gdshader`, `sky_real`, `dust` | **Realistic style** (v0.14): CC0 pictures from Poly Haven. `WorldLook.SURFACES` says which one goes on what; `paint(..., what)` picks it (road, wall, concrete, pavement, sand, rubble) |
 | `scripts/battle.gd`, `tank.gd` | Missions (`MISSIONS`), difficulty (`LEVELS`), tank types (`Tank.KINDS`), shells, armor. A tank without a battle is a practice target from the spawn menu |
@@ -204,7 +204,7 @@ One large open map, about 40 x 40 m at Sabot's scale (400 x 400 units), split in
 | **Knockdown yard** | Cup pyramids, block towers, dominoes, cans, bottles, a stacked wall to breach. One button rebuilds a stack |
 | **Obstacle course** | Ramps, stairs, rubble, stepping stones, narrow beam, seesaw, gaps, low tunnel he must crouch through, start and finish timer |
 | **Terrain field** | Hills, craters, slopes, gravel, mud that slows him, ice that is slippery for objects |
-| **Mini city** | Small destroyed streets like the city render: walls, cars, crates, doorways, targets hidden behind cover |
+| **Small ruins** (first called Mini city; renamed because he took it for the big one) | Small destroyed streets like the city render: walls, cars, crates, doorways, targets hidden behind cover |
 | **Workshop** | Arm area: sorting bins, cups to stack, levers, buttons and a crane to operate, a crate to load |
 | **Machine park** | Chain reactions: marble runs, trapdoors, pendulums, spinning fans, a bridge that drops when its target is hit |
 

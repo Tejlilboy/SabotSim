@@ -9,9 +9,9 @@ const ZONES := [
 	{"title": "Obstacle course", "about": "Ramps, stairs, rubble, a tunnel and a seesaw, against the clock.", "short": "Course", "script": preload("res://scripts/zones/course_zone.gd"), "at": Vector3(42, 0, 0), "area": Rect2(-6, -56, 28, 68), "mark": 7.5},
 	{"title": "Workshop", "about": "Gripper arm benches: sorting, stacking and a crane.", "short": "Workshop", "script": preload("res://scripts/zones/workshop_zone.gd"), "at": Vector3(0, 0, 34), "area": Rect2(-17, -16, 34, 26)},
 	{"title": "Terrain field", "about": "Hills, craters, mud and gravel, a flag run and curling on ice.", "short": "Terrain", "script": preload("res://scripts/zones/terrain_zone.gd"), "at": Vector3(-50, 0, 72), "area": Rect2(-27, -53, 54, 62)},
-	{"title": "Mini city", "about": "Ruined streets, cars, red barrels, and 11 hidden targets.", "short": "City", "script": preload("res://scripts/zones/city_zone.gd"), "at": Vector3(50, 0, 72), "area": Rect2(-25, -48, 50, 57)},
+	{"title": "Small ruins", "about": "Two ruined streets, cars, red barrels, and 11 hidden targets.", "short": "Ruins", "script": preload("res://scripts/zones/city_zone.gd"), "at": Vector3(50, 0, 72), "area": Rect2(-25, -48, 50, 57)},
 	{"title": "Machine park", "about": "Hit a red plate and something happens.", "short": "Machines", "script": preload("res://scripts/zones/park_zone.gd"), "at": Vector3(0, 0, 88), "area": Rect2(-22, -40, 44, 49)},
-	{"title": "Battle district", "about": "A ruined city of 25 x 27 m. Missions against tanks that hunt you.", "short": "Battle", "script": preload("res://scripts/zones/district_zone.gd"), "at": Vector3(164, 0, 92), "area": Rect2(-80, -264, 256, 270)},
+	{"title": "Big city", "about": "A ruined city of 25 x 27 m. Missions against tanks that hunt you.", "short": "Big city", "script": preload("res://scripts/zones/district_zone.gd"), "at": Vector3(164, 0, 92), "area": Rect2(-80, -264, 256, 270)},
 ]
 ## True small-scale gravity looks sped up on a robot this big on screen. Tejwant picked Floaty. Falls take 1/sqrt(share) as long.
 ## The first three are on the D-pad, the rest in the physics panel. The last one is his own, set with a slider.
@@ -108,7 +108,7 @@ func hands_off() -> void:
 	player.set_process(false); player.set_process_unhandled_input(false); hud.set_process(false); set_process_unhandled_input(false)
 
 func travel(i: int) -> void:
-	zone = zones[i]; player.place(_free_spot(zone.global_position), 0.0)
+	zone = zones[i]; player.place(_free_spot(zone.start()), 0.0)
 	for z: Zone in zones: if z != zone: z.left()
 
 ## The place itself, or the nearest one that is not inside something he built there.
@@ -121,7 +121,7 @@ func _free_spot(at: Vector3) -> Vector3:
 	return at
 
 func reset_zone(z: Zone = zone) -> void:
-	player.gun.clear(); player.place(z.global_position, 0.0); z.reset_zone(); builder.reset(z)
+	player.gun.clear(); player.place(z.start(), 0.0); z.reset_zone(); builder.reset(z)
 
 func reset_all() -> void:
 	player.gun.clear()

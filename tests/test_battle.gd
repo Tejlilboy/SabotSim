@@ -27,6 +27,8 @@ func shoot(t: Tank, way: Vector3) -> void: p.gun.launch(t.global_position + Vect
 
 func _streets() -> void:
 	game.travel(game.zones.find(z)); await ticks(5); check(p.body.wall(p.gait.body_transform(), Vector3.ZERO).d > 0.0, "the start is free")
+	var gap := z.to_local(p.gait.pos).z; check(gap < -50.0 and z.nearest(p.gait.pos) == "a1" and game.zone == z, "fast travel ends in the middle of the streets, not at the gate"); game.reset_zone(z); await ticks(3); check(z.to_local(p.gait.pos).z < -50.0, "so does a reset")
+	for i in 4: check(z.open(p.gait.pos + Vector3(0, 1.5, 0), p.gait.pos + Vector3(0, 1.5, -12).rotated(Vector3.UP, i * PI / 2)), "open street on side %d" % i)
 	# every street is wide enough for the heaviest tank, on both sides
 	var s := BoxShape3D.new(); s.size = Vector3(3.0, 1.6, 4.9); var q := PhysicsShapeQueryParameters3D.new(); q.shape = s; q.collision_mask = Props.WORLD; var bad := 0; var n := 0
 	for a: String in z.nodes():
@@ -45,7 +47,7 @@ func _streets() -> void:
 	while t.global_position.distance_to(far) > 10.0 and secs < 200: await ticks(12); secs += 0.1; b._wait = 999.0
 	check(t.global_position.distance_to(far) < 12.0, "a tank crosses the district in %.0f s" % secs)
 	# Sabot goes down the first street and through an alley
-	game.set_physics_process(true); b._clear(); game.travel(game.zones.find(z)); p.gait.set_feel("arcade"); p.feel = "arcade"
+	game.set_physics_process(true); b._clear(); p.place(z.global_position, 0.0); p.gait.set_feel("arcade"); p.feel = "arcade"
 	for to: Vector3 in [Vector3(3.0, 0, -16), Vector3(4.5, 0, -40), Vector3(4.5, 0, -57), Vector3(22, 0, -57)]:
 		var goal := z.to_global(to); var left := 60.0
 		while left > 0.0:
@@ -82,7 +84,7 @@ func _fight(limit: float) -> void:
 			if e.sees and from.distance_to(to) < 60: var d := (to - from).normalized(); p.gun.fired += 1; p.gun.launch(from + d * 3.0, (d + Vector3(0, from.distance_to(to) * 0.00006, 0)).normalized() * p.gun.speed()); break
 
 func _win() -> void:
-	Settings.change("battle_level", "easy"); b.start("sweep"); check(b.running and p.gait.pos.distance_to(z.global_position) < 0.1, "mission starts"); var most := 0
+	Settings.change("battle_level", "easy"); b.start("sweep"); check(b.running and p.gait.pos.distance_to(z.start()) < 0.1, "mission starts"); var most := 0
 	p.place(z.node_at("a1"), 0.0); await ticks(200); most = b.tanks.size(); check(most == 2, "first group: %d tanks" % most)
 	await _fight(420.0); check(not b.running and b.kills == 8, "%d tanks destroyed in %s, armor %.0f" % [b.kills, CourseZone.clock(b.time), b.armor]); check(b.result.size() == 5 and b.tanks.is_empty(), "result: %s" % [b.result])
 	await ticks(120 * 27); check(z.get_children().filter(func(n: Node) -> bool: return n is Tank or n is RigidBody3D and not n is PropBody and not n is Debris).is_empty(), "wrecks are gone after a while")

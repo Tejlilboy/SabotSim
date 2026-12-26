@@ -1,6 +1,6 @@
 class_name DistrictZone
 extends Zone
-## Battle district: a ruined city with a real street plan, made for fighting tanks. NODES and ROADS are the whole plan: the pavements, blocks,
+## Big city (the battle district): a ruined city with a real street plan, made for fighting tanks. NODES and ROADS are the whole plan: the pavements, blocks,
 ## buildings, lamps and the routes of the tanks all follow from them, so a new street is one line.
 
 ## Crossings, x and z.
@@ -71,7 +71,7 @@ func build() -> void:
 			_block(b); var near := Geometry2D.offset_polygon(ring, KINDS.ring.half + WALK)[0]; for lot: PackedVector2Array in _cut([b], near): _fill(lot, near)
 	_face(PackedVector2Array([Vector2(-8, -22), Vector2(8, -22), Vector2(8, 5), Vector2(-8, 5)]), 0.012, ROAD, "road")
 	for s: float in [-1.0, 1.0]: _box(Vector3(0.5, 4.6, 0.5), Vector3(s * 8.4, 2.3, -4.6), DARK)
-	_box(Vector3(17.3, 0.9, 0.5), Vector3(0, 5.0, -4.6), RED); _sign("BATTLE DISTRICT", Vector3(0, 5.0, -4.33), 1.0)
+	_box(Vector3(17.3, 0.9, 0.5), Vector3(0, 5.0, -4.6), RED); _sign("BIG CITY", Vector3(0, 5.0, -4.33), 1.0)
 	_roundabout(); _marks(); _street_things()
 	for n: String in ["a1", "b1", "c1", "w2", "circle", "b2", "c2", "e3", "a3", "b3", "a4", "c4", "w4", "n2"]: WorldLook.add_lamp(self, v3(NODES[n], 15.0))
 	add_child(battle); battle.setup(self)
@@ -376,8 +376,10 @@ func status() -> String:
 	if battle.running:
 		var n := battle.alive().size(); var t := CourseZone.clock(maxf(Battle.MATCH - battle.time, 0.0)) + " left    %d points" % battle.points if battle.mission == "deathmatch" else CourseZone.clock(battle.time)
 		return "%s    %s    tanks here: %d" % [Battle.MISSIONS[battle.mission].name, t, n]
-	var b := Scores.best("district"); return "Battle district    pick a mission in the menu under Battle" + ("    best: " + CourseZone.clock(b) if b > 0 else "")
+	var b := Scores.best("district"); return "Big city    pick a mission in the menu under Battle" + ("    best: " + CourseZone.clock(b) if b > 0 else "")
 
 func action() -> Dictionary: return {} if battle.running or player.mode != SabotPlayer.Mode.WALK else {"text": ("Again: " if battle.result else "Start: ") + Battle.MISSIONS[battle.mission].name, "call": battle.start}
 func left() -> void: battle.stop()
+## In the middle of the streets, on the avenue, looking at the roundabout. The gate is for walking in.
+func start() -> Vector3: return node_at("a1")
 func reset_zone() -> void: battle.stop(); battle._clear(); reset_objects(); fill_pads()
