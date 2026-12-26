@@ -1,0 +1,5 @@
+.godot/
+build/*
+!build/.gdignore
+# Hand-over archives, kept on disk only
+source/*.zip
