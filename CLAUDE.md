@@ -70,7 +70,7 @@ Tejwant does the hardware and the direction. You write the code. Explain what ch
 | `scripts/sound.gd`, `shot_sound.gd`, `robot_sound.gd` | Sound settings and channels, the layered shot, motors, steps and servos |
 | `sounds/` | Shot layers, motors, servos, steps, splats, hits, menu |
 | `reference/look_1..3.png` | The approved layout and HUD. The robot in them is a stand-in, and the white world is replaced by the styles below |
-| `reference/style_pencil.png`, `style_grey.png`, `style_dark.png`, `look_realistic.png` | The approved world styles, and his photo for the realistic one |
+| `reference/style_pencil.png`, `style_grey.png`, `style_dark.png`, `look_realistic.png` | The approved world styles, and his photo for the realistic one (`look_realistic.png` is on his disk only, never commit it: the repo is meant to be public) |
 | `reference/walking_code_from_render.py` | The gait he liked, in Python. `gait.gd` already replaces it. Kept for reference |
 
 Do not edit the exports in `source/` by hand.

@@ -3,3 +3,5 @@ build/*
 !build/.gdignore
 # Hand-over archives, kept on disk only
 source/*.zip
+# His reference photo, kept on disk only: not ours to publish
+reference/look_realistic.png
